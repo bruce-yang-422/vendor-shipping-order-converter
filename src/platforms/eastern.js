@@ -1,8 +1,8 @@
 (() => {
   const easternHeaders = {
-    訂單號碼: 'order_sn', 訂單項次: 'item_no', 併單序號: 'merge_no', 送貨單號: 'shipping_sn',
+    訂單號碼: 'order_sn', 訂單編號: 'order_sn', 訂單項次: 'item_no', 併單序號: 'merge_no', 送貨單號: 'shipping_sn',
     銷售編號: 'product_sale_id', 商品編號: 'product_id', 商品名稱: 'product_name_platform',
-    顏色: 'color', 款式: 'style', 廠商商品號碼: 'seller_product_sn', 訂單類別: 'order_type',
+    顏色: 'color', 款式: 'style', 顏色款式: 'color_style', 廠商商品號碼: 'seller_product_sn', 廠商料號: 'seller_product_sn', 訂單類別: 'order_type',
     數量: 'quantity', 售價: 'unit_price', 成本: 'cost_to_platform', 客戶名稱: 'customer_name',
     客戶電話: 'customer_phone', 室內電話: 'customer_tel', 配送地址: 'shipping_address',
     貨運公司: 'shipping_carrier', 配送單號: 'shipping_code', 出貨指示日: 'shipping_request_date',
@@ -69,14 +69,26 @@
 
   function bundleQuantityHints(matches, sourceQuantity) {
     if (matches.length !== 1) return [];
-    const [, multiplier, unit] = matches[0];
+    const { count, unit, container, groupCount } = matches[0].groups;
     const packs = Number(sourceQuantity);
-    const pieces = packs * Number(multiplier);
-    if (!Number.isSafeInteger(packs) || packs < 1 || !Number.isSafeInteger(pieces)) return [];
+    if (!Number.isSafeInteger(packs) || packs < 1) return [];
+
+    if (container) {
+      const innerCount = Number(count);
+      const pickCount = packs * Number(groupCount);
+      if (!Number.isSafeInteger(pickCount) || pickCount < 1 || !Number.isSafeInteger(innerCount) || innerCount < 1) return [];
+      return [
+        `每${container} ${innerCount} ${unit}，每組 ${Number(groupCount)} ${container}`,
+        { text: '撿貨數量', value: `${pickCount} ${container}`, tone: 'warning' },
+      ];
+    }
+
+    const pieces = packs * Number(count);
+    if (!Number.isSafeInteger(pieces)) return [];
 
     return [
       '依原訂購量核對',
-      { text: '整包撿貨', value: `${packs} 組`, tone: 'warning' },
+      { text: '整組撿貨', value: `${packs} 組`, tone: 'warning' },
       { text: '拆開撿貨', value: `${pieces} ${unit}`, tone: 'warning' },
     ];
   }
@@ -85,9 +97,13 @@
     const mobile = /^9\d{8}$/.test(source.customer_phone) ? `0${source.customer_phone}` : source.customer_phone;
     const isGift = Boolean(source.gift_info || source.order_type?.includes('贈品'));
     const amount = Number(source.quantity) === 1 ? normalizeAmount(source.unit_price, { isGift }) ?? '' : '';
-    const bundleMatches = [...source.product_name_platform.matchAll(/[x×]\s*(\d+)\s*(包|入|瓶|罐|盒|袋|組)/gi)];
-    const possibleBundle = bundleMatches.some(match => Number(match[1]) > 1);
-    const variants = [source.color, source.style].filter(value => value && value !== '共同');
+    const bundleMatches = [...source.product_name_platform.matchAll(
+      /[x×*]\s*(?<count>\d+)\s*(?<unit>包|入|瓶|罐|盒|袋|組)(?:\s*[/／]\s*(?<container>盒|箱|袋|包|瓶|罐|組)(?:\s*[（(]\s*(?<groupCount>\d+)\s*\k<container>\s*組\s*[）)])?)?/gi,
+    )];
+    const possibleBundle = bundleMatches.some(({ groups }) => Number(groups.count) > 1 || Number(groups.groupCount) > 1);
+    const separateVariants = [source.color, source.style].filter(Boolean);
+    const variantValues = separateVariants.length ? separateVariants : (source.color_style || '').split(/[/／]/);
+    const variants = variantValues.map(value => value.trim()).filter(value => value && value !== '共同');
 
     return {
       isGift,

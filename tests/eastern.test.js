@@ -69,7 +69,7 @@ test('Eastern bundle detection affects hints only', () => {
   const [single] = context.PlatformOrders.orderConverter.convertRows(report, template);
   assert.ok(!single.hints.product.some(hint => hint?.tone === 'warning'));
 
-  for (const pack of ['x 3包', '× 20入', 'X 24罐']) {
+  for (const pack of ['x 3包', '× 20入', 'X 24罐', '*50入']) {
     const description = `${productName} ${pack}`;
     report[1][productColumn] = description;
     const [bundle] = context.PlatformOrders.orderConverter.convertRows(report, template);
@@ -78,6 +78,26 @@ test('Eastern bundle detection affects hints only', () => {
     assert.deepEqual(structuredClone(bundle.values), structuredClone({ ...single.values, product: description }));
     assert.ok(bundle.hints.product.some(hint => hint?.text === '可能是組合包，請核對出貨單位'));
   }
+});
+
+test('Eastern recognizes alternate labels without accepting reports missing delivery details', () => {
+  const { convertRows } = context.PlatformOrders.orderConverter;
+  const [headers, product] = structuredClone(csv.parseCsv(fixture));
+  headers[headers.indexOf('訂單號碼')] = '訂單編號';
+  headers[headers.indexOf('廠商商品號碼')] = '廠商料號';
+  headers.push('顏色款式');
+  product.push('共同/男用M(42片)');
+  product[headers.indexOf('商品名稱')] = '測試禮貌帶 X 4包(男用 / 女用)';
+  const [order] = convertRows([headers, product], template);
+  assert.equal(order.values.order, '000081');
+  assert.equal(order.values.sku, '0000123');
+  assert.equal(order.values.quantity, '1');
+  assert.ok(order.hints.product.includes('來源規格：男用M(42片)'));
+  assert.equal(order.hints.quantity[2].value, '4 包');
+
+  const omitted = new Set(['訂單項次', '客戶名稱', '客戶電話', '配送地址']);
+  const shippingSummary = headers.filter(header => !omitted.has(header));
+  assert.throws(() => convertRows([shippingSummary], template), /缺少欄位：訂單項次、客戶名稱、客戶電話、配送地址。$/);
 });
 
 test('Eastern shows distinct pack and loose-unit counts only for a single clear bundle size', () => {
@@ -90,7 +110,7 @@ test('Eastern shows distinct pack and loose-unit counts only for a single clear 
   assert.equal(order.values.quantity, '2');
   assert.deepEqual(structuredClone(order.hints.quantity), [
     '依原訂購量核對',
-    { text: '整包撿貨', value: '2 組', tone: 'warning' },
+    { text: '整組撿貨', value: '2 組', tone: 'warning' },
     { text: '拆開撿貨', value: '48 罐', tone: 'warning' },
   ]);
   order.values.quantity = '48';
@@ -98,11 +118,40 @@ test('Eastern shows distinct pack and loose-unit counts only for a single clear 
   const exported = XLSX.read(exporters.toXlsx(template, [order]), { type: 'array' });
   assert.equal(exported.Sheets.東森.G2.v, 48);
 
+  report[1][product] = '測試桶裝肉泥14g*50入';
+  report[1][quantity] = '1';
+  [order] = context.PlatformOrders.orderConverter.convertRows(report, template);
+  assert.equal(order.values.quantity, '1');
+  assert.equal(order.hints.quantity[2].value, '50 入');
+
   report[1][product] += ' + 罐頭 x 1罐';
   [order] = context.PlatformOrders.orderConverter.convertRows(report, template);
-  assert.equal(order.values.quantity, '2');
+  assert.equal(order.values.quantity, '1');
   assert.equal(order.hints.quantity.length, 0);
   assert.ok(order.hints.product.some(hint => hint?.text === '可能是組合包，請核對出貨單位'));
+});
+
+test('Nested bundle hints count boxes per order group and preserve the stock-in date', () => {
+  const report = structuredClone(csv.parseCsv(fixture));
+  const product = report[0].indexOf('商品名稱');
+  const quantity = report[0].indexOf('數量');
+  report[1][product] = '法國皇家 犬專用濕糧85g*12包/盒 (3盒組) (LWW/DMW/UW)-網';
+
+  for (const [ordered, boxes] of [['1', '3'], ['2', '6']]) {
+    report[1][quantity] = ordered;
+    const [order] = context.PlatformOrders.orderConverter.convertRows(report, template);
+    assert.equal(order.values.quantity, ordered);
+    assert.equal(order.values.date, '2026/12/21');
+    assert.deepEqual(structuredClone(order.hints.quantity), [
+      '每盒 12 包，每組 3 盒',
+      { text: '撿貨數量', value: `${boxes} 盒`, tone: 'warning' },
+    ]);
+  }
+
+  report[1][product] = report[1][product].replace(' (3盒組)', '');
+  const [orderWithoutGroupSize] = context.PlatformOrders.orderConverter.convertRows(report, template);
+  assert.equal(orderWithoutGroupSize.hints.quantity.length, 0);
+  assert.ok(orderWithoutGroupSize.hints.product.some(hint => hint?.text === '可能是組合包，請核對出貨單位'));
 });
 
 test('Eastern takes stock-in dates and only prefills whole order amounts', () => {

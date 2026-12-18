@@ -11,7 +11,7 @@
     const element = id => document.getElementById(id);
     const panel = element('preview-card');
     const tableHead = element('table-head');
-    const tableBody = element('table-body');
+    const table = element('preview-table');
     const tableWrap = element('table-wrap');
     const empty = element('empty');
     const summary = element('summary');
@@ -93,60 +93,83 @@
       }
       tableHead.replaceChildren(headings);
 
-      const body = document.createDocumentFragment();
+      const groups = new Map();
       for (const [index, row] of rows.entries()) {
-        const tr = document.createElement('tr');
-        for (const column of columns) {
-          const cell = document.createElement('td');
-          cell.className = column.size || '';
-          cell.classList.toggle('numeric', Boolean(column.numeric));
-          const value = row.values[column.key] || '';
-          if (column.editable) {
-            const multiline = column.size === 'product' || column.size === 'address';
-            const input = document.createElement(multiline ? 'textarea' : 'input');
-            input.value = value;
-            if (column.placeholder) input.placeholder = column.placeholder;
-            input.dataset.row = index;
-            input.dataset.key = column.key;
-            input.setAttribute('aria-label', `第 ${index + 1} 筆 ${column.display || column.label}`);
-            if (column.normalize) input.setAttribute('aria-invalid', String(column.normalize(value, row) === null));
-            cell.append(input);
-          } else {
-            cell.textContent = value;
-          }
-
-          const quantityHintIds = [];
-          for (const [hintIndex, hint] of (row.hints[column.key] || []).filter(Boolean).entries()) {
-            const description = document.createElement('small');
-            description.className = 'hint';
-            if (typeof hint === 'string') {
-              description.textContent = hint;
-            } else {
-              description.textContent = hint.text;
-              description.dataset.tone = hint.tone;
-              if (hint.value) {
-                description.id = `preview-hint-${index}-${column.key}-${hintIndex}`;
-                quantityHintIds.push(description.id);
-                description.classList.add('hint-with-value');
-                const quantity = document.createElement('strong');
-                quantity.textContent = hint.value;
-                description.append(' ', quantity);
-              }
-            }
-            cell.append(description);
-          }
-          if (quantityHintIds.length) {
-            cell.querySelector('input, textarea')?.setAttribute('aria-describedby', quantityHintIds.join(' '));
-          }
-          tr.append(cell);
-        }
-        body.append(tr);
+        const order = row.values.order || index;
+        if (!groups.has(order)) groups.set(order, []);
+        groups.get(order).push(index);
       }
-      tableBody.replaceChildren(body);
+      const bodies = document.createDocumentFragment();
+      for (const group of groups.values()) {
+        const body = document.createElement('tbody');
+        body.className = 'order-group';
+        for (const [position, index] of group.entries()) {
+          body.append(renderOrderRow(columns, index, position === 0 ? group.length : 0));
+        }
+        bodies.append(body);
+      }
+      table.replaceChildren(tableHead, bodies);
       tableWrap.hidden = !rows.length;
       empty.hidden = Boolean(rows.length);
       compactButton.disabled = fullButton.disabled = !rows.length;
       updateSummary();
+    }
+
+    function renderOrderRow(columns, index, groupSize) {
+      const row = rows[index];
+      const tr = document.createElement('tr');
+      for (const column of columns) {
+        const cell = document.createElement('td');
+        cell.className = column.size || '';
+        cell.classList.toggle('numeric', Boolean(column.numeric));
+        const value = row.values[column.key] || '';
+        if (column.editable) {
+          const multiline = column.size === 'product' || column.size === 'address';
+          const input = document.createElement(multiline ? 'textarea' : 'input');
+          input.value = value;
+          if (column.placeholder) input.placeholder = column.placeholder;
+          input.dataset.row = index;
+          input.dataset.key = column.key;
+          input.setAttribute('aria-label', `第 ${index + 1} 筆 ${column.display || column.label}`);
+          if (column.normalize) input.setAttribute('aria-invalid', String(column.normalize(value, row) === null));
+          cell.append(input);
+        } else {
+          cell.textContent = value;
+        }
+
+        if (column.key === 'order' && groupSize > 1) {
+          const count = document.createElement('small');
+          count.className = 'order-group-count';
+          count.textContent = `${groupSize} 筆明細`;
+          cell.append(count);
+        }
+
+        const quantityHintIds = [];
+        for (const [hintIndex, hint] of (row.hints[column.key] || []).filter(Boolean).entries()) {
+          const description = document.createElement('small');
+          description.className = 'hint';
+          if (typeof hint === 'string') {
+            description.textContent = hint;
+          } else {
+            description.textContent = hint.text;
+            description.dataset.tone = hint.tone;
+            if (hint.value) {
+              description.id = `preview-hint-${index}-${column.key}-${hintIndex}`;
+              quantityHintIds.push(description.id);
+              description.classList.add('hint-with-value');
+              const quantity = document.createElement('strong');
+              quantity.textContent = hint.value;
+              description.append(' ', quantity);
+            }
+          }
+          cell.append(description);
+        }
+        if (quantityHintIds.length) {
+          cell.querySelector('input, textarea')?.setAttribute('aria-describedby', quantityHintIds.join(' '));
+        }
+        tr.append(cell);
+      }
+      return tr;
     }
 
     for (const [button, showAll] of [[compactButton, false], [fullButton, true]]) {
@@ -158,7 +181,7 @@
       });
     }
 
-    tableBody.addEventListener('input', event => {
+    table.addEventListener('input', event => {
       const { row, key } = event.target.dataset;
       if (row === undefined) return;
       rows[row].values[key] = event.target.value.trim();
@@ -166,7 +189,7 @@
       onEdit();
     });
 
-    tableBody.addEventListener('change', event => {
+    table.addEventListener('change', event => {
       const input = event.target;
       const { row, key } = input.dataset;
       const column = template.columns.find(column => column.key === key);

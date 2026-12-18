@@ -263,6 +263,17 @@ th { position: sticky; z-index: 1; top: 0; background: var(--bg); text-align: le
 th[data-tone] { color: var(--tone-ink); background: var(--tone-bg); box-shadow: inset 0 2px 0 var(--tone); }
 th[data-tone] .column-letter { color: var(--tone-ink); }
 .preview-card :is(th, td) { min-width: 112px; border-inline-end: 1px solid var(--row-border); }
+.order-group:nth-of-type(even) { background: color-mix(in srgb, var(--primary-bg) 62%, var(--surface)); }
+.order-group-count {
+  display: block;
+  width: fit-content;
+  margin-block: 3px 1px;
+  padding: 1px 5px;
+  border-radius: var(--radius-control);
+  color: var(--primary-ink);
+  background: var(--primary-bg);
+  font-weight: 600;
+}
 .column-letter { display: block; margin-bottom: 2px; color: var(--dim); font-size: 11px; }
 .preview-card :is(th, td).product { min-width: 308px; }
 .preview-card :is(th, td).address { min-width: 226px; }
