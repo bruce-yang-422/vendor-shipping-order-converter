@@ -1,6 +1,4 @@
 (() => {
-  const numericColumns = new Set(['quantity', 'price', 'collectionAmount', 'packages', 'amount', 'settlement', 'cost', 'profit', 'extraFreight']);
-
   function columnLetter(index) {
     let label = '';
     for (let column = index + 1; column > 0; column = Math.floor((column - 1) / 26)) {
@@ -85,7 +83,7 @@
         const heading = document.createElement('th');
         heading.scope = 'col';
         heading.className = column.size || '';
-        heading.classList.toggle('numeric', numericColumns.has(column.key));
+        heading.classList.toggle('numeric', Boolean(column.numeric));
         if (column.headerTone) heading.dataset.tone = column.headerTone;
         const position = document.createElement('span');
         position.className = 'column-letter';
@@ -101,7 +99,7 @@
         for (const column of columns) {
           const cell = document.createElement('td');
           cell.className = column.size || '';
-          cell.classList.toggle('numeric', numericColumns.has(column.key));
+          cell.classList.toggle('numeric', Boolean(column.numeric));
           const value = row.values[column.key] || '';
           if (column.editable) {
             const multiline = column.size === 'product' || column.size === 'address';

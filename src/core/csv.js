@@ -61,10 +61,6 @@
     }
   }
 
-  function csvField(value) {
-    return /[,"\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-  }
-
   const app = globalThis.PlatformOrders ??= {};
-  app.csv = { parseCsv, decodeReport, csvField };
+  app.csv = { parseCsv, decodeReport };
 })();

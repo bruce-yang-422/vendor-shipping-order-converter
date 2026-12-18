@@ -3,17 +3,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const XLSX = require('../assets/vendor/sheetjs-0.20.3/xlsx.full.min.js');
 
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-const context = vm.createContext({ TextDecoder });
+const context = vm.createContext({ TextDecoder, XLSX });
 const entry = read('index.html');
 const scripts = [...entry.matchAll(/<script defer src="(src\/(?:core|platforms)\/[^"]+)"/g)];
 for (const [, file] of scripts) {
   vm.runInContext(read(file), context, { filename: file });
 }
 
-const { csv, convertReport, exporters, platforms } = context.PlatformOrders;
+const { csv, convertReport, convertWorkbook, exporters, platforms } = context.PlatformOrders;
 const template = platforms.get('eastern');
 const fixture = read('tests/fixtures/eastern/orders.csv');
 const expectedHeaders = [
@@ -35,7 +36,8 @@ test('CSV preserves quoted commas, escaped quotes, line breaks and leading zeros
 test('Eastern accepts Chinese, bilingual and legacy English headers', () => {
   const [headers, ...details] = fixture.trimEnd().split('\n');
   const english = csv.parseCsv(headers)[0].map(header => template.headerAliases[header]).join(',');
-  const reordered = csv.parseCsv(fixture).map(row => row.slice().reverse().map(csv.csvField).join(',')).join('\n');
+  const quote = cell => `"${cell.replaceAll('"', '""')}"`;
+  const reordered = csv.parseCsv(fixture).map(row => row.slice().reverse().map(quote).join(',')).join('\n');
   const expected = structuredClone(convertReport(fixture, template));
   assert.equal(expected.length, 2);
   for (const report of [[headers, english, ...details].join('\n'), [english, ...details].join('\n'), reordered]) {
@@ -57,19 +59,53 @@ test('Eastern preserves distinct items and identifies fields for manual review',
   assert.equal(gift.values.amount, '');
 });
 
-test('TSV and CSV use all 34 columns and include manual edits', () => {
+test('XLS import finds the shipping sheet and preserves formatted identifiers', () => {
+  const [headers, ...details] = structuredClone(csv.parseCsv(fixture));
+  const english = headers.map(header => template.headerAliases[header]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['說明']]), '封面');
+  const sheet = XLSX.utils.aoa_to_sheet([['東森出貨報表'], [], headers, english, ...details]);
+  sheet.E5 = { t: 'n', v: 123, z: '0000000' };
+  sheet.E6 = { t: 'n', v: 4712345678901, z: '0.00E+00' };
+  XLSX.utils.book_append_sheet(workbook, sheet, '出貨明細');
+
+  const data = XLSX.write(workbook, { bookType: 'biff8', type: 'array' });
+  const imported = structuredClone(convertWorkbook(data, template));
+  const expected = structuredClone(convertReport(fixture, template));
+  expected[1].values.sku = '4712345678901';
+  assert.deepEqual(imported, expected);
+});
+
+test('XLS import rejects workbooks without a shipping report header', () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['order_date', 'order_sn', 'item_no']]), '銷售報表');
+  assert.throws(() => convertWorkbook(XLSX.write(workbook, { bookType: 'biff8', type: 'array' }), template), /找不到.*表頭/);
+});
+
+test('TSV and XLSX use all 34 columns and include manual edits', () => {
   const rows = convertReport(fixture, template);
   rows[0].values.date = '2026/12/18';
   rows[0].values.sku = '0000124';
+  rows[0].values.note = '=待核對';
   const tsv = exporters.toTsv(template.columns, rows).split('\n').map(row => row.split('\t'));
-  const exported = exporters.toCsv(template.columns, rows);
-  assert.ok(exported.startsWith('\uFEFF'));
-  const [headers, ...details] = structuredClone(csv.parseCsv(exported));
-  assert.deepEqual(headers, expectedHeaders);
-  assert.deepEqual(tsv, details);
   assert.ok(tsv.every(row => row.length === 34));
-  assert.equal(tsv[0][2], '0000124');
-  assert.equal(tsv[0][31], '000990');
-  assert.equal(tsv[0][33], '2026/12/18');
-  assert.equal(tsv[1][33], '');
+  assert.equal(tsv[0][17], "'=待核對");
+
+  const workbook = XLSX.read(exporters.toXlsx(template, rows), { type: 'array', cellNF: true });
+  assert.deepEqual(workbook.SheetNames, ['東森']);
+  const sheet = workbook.Sheets.東森;
+  assert.equal(sheet['!ref'], 'A1:AH3');
+  assert.deepEqual(XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' })[0], expectedHeaders);
+  assert.equal(sheet.B2.v, '000081');
+  assert.equal(sheet.C2.t, 's');
+  assert.equal(sheet.C2.v, '0000124');
+  assert.equal(sheet.N2.v, '0900000001');
+  assert.equal(sheet.R2.v, '=待核對');
+  assert.equal(sheet.R2.f, undefined);
+  assert.equal(sheet.G2.t, 'n');
+  assert.equal(sheet.AA2.v, 1499);
+  assert.equal(sheet.AA2.z, '#,##0.00');
+  assert.equal(sheet.AF2.v, '000990');
+  assert.equal(sheet.AH2.v, '2026/12/18');
+  assert.equal(sheet.AH3.v, '');
 });

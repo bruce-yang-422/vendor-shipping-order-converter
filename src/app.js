@@ -1,7 +1,7 @@
 (() => {
-  const { csv, convertReport, exporters, platforms, preview: previewUi } = globalThis.PlatformOrders;
+  const { csv, convertReport, convertWorkbook, exporters, platforms, preview: previewUi } = globalThis.PlatformOrders;
   const { decodeReport } = csv;
-  const { toTsv, toCsv } = exporters;
+  const { toTsv, toXlsx } = exporters;
   const { columnLetter, createPreview } = previewUi;
 
   const element = id => document.getElementById(id);
@@ -60,10 +60,11 @@
     importStatus.textContent = '讀取報表中…';
     importStatus.dataset.tone = 'primary';
     try {
-      if (!/\.csv$/i.test(file.name)) throw new Error('請選擇 .csv 檔案。');
-      const text = decodeReport(await file.arrayBuffer());
+      const extension = /\.(xls|csv)$/i.exec(file.name)?.[1].toLowerCase();
+      if (!extension) throw new Error('請選擇 .xls 或 .csv 報表。');
+      const buffer = await file.arrayBuffer();
       if (run !== currentImport) return;
-      const converted = convertReport(text, template);
+      const converted = extension === 'xls' ? convertWorkbook(buffer, template) : convertReport(decodeReport(buffer), template);
       rows = converted;
       sourceName = file.name;
       resetOutput();
@@ -102,15 +103,22 @@
 
   function downloadOrders() {
     const template = activeTemplate();
-    const csvText = toCsv(template.columns, rows);
-    const url = URL.createObjectURL(new Blob([csvText], { type: 'text/csv;charset=utf-8' }));
+    let contents;
+    try {
+      contents = toXlsx(template, rows);
+    } catch (error) {
+      outputStatus.dataset.tone = 'error';
+      outputStatus.textContent = `無法下載 XLSX。${error.message}`;
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([contents], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${template.targetName}_${sourceName.replace(/\.csv$/i, '')}.csv`;
+    link.download = `${template.targetName}_${sourceName.replace(/\.(xls|csv)$/i, '')}.xlsx`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     outputStatus.dataset.tone = 'success';
-    outputStatus.textContent = `已產生 ${rows.length} 筆明細的 CSV。`;
+    outputStatus.textContent = `已產生 ${rows.length} 筆明細的 XLSX。`;
   }
 
   function updatePlatform() {
@@ -153,7 +161,7 @@
       importReport(event.dataTransfer.files[0]);
     } else {
       importStatus.dataset.tone = 'error';
-      importStatus.textContent = '一次請放入一個 CSV 檔。';
+      importStatus.textContent = '一次請放入一個 XLS 或 CSV 檔。';
     }
   });
 

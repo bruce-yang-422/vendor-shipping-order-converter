@@ -1,27 +1,43 @@
 (() => {
-  const { csvField } = globalThis.PlatformOrders.csv;
-
   function spreadsheetValue(value) {
     const text = value.trim();
-    // Preserve numbers while preventing arbitrary CSV text from becoming a spreadsheet formula.
+    // Keep clipboard values from being interpreted as spreadsheet formulas.
     return /^[=+@-]/.test(text) && !/^[+-]?\d[\d,]*(?:\.\d+)?$/.test(text) ? `'${text}` : text;
   }
 
-  function exportRows(columns, rows) {
-    return rows.map(row => columns.map(column => spreadsheetValue(row.values[column.key] || '')));
-  }
-
   function toTsv(columns, rows) {
-    return exportRows(columns, rows)
-      .map(row => row.map(value => value.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+    return rows.map(row => columns.map(({ key }) => {
+      return spreadsheetValue(row.values[key] || '').replace(/[\t\r\n]+/g, ' ');
+    }).join('\t')).join('\n');
   }
 
-  function toCsv(columns, rows) {
-    const headers = columns.map(column => column.label);
-    const body = [headers, ...exportRows(columns, rows)]
-      .map(row => row.map(csvField).join(',')).join('\r\n');
-    return `\uFEFF${body}\r\n`;
+  function cellValue(column, row) {
+    const text = (row.values[column.key] || '').trim();
+    if (!column.numeric || !/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text)) return text;
+    const number = Number(text.replaceAll(',', ''));
+    return Math.abs(number) <= Number.MAX_SAFE_INTEGER ? number : text;
   }
 
-  globalThis.PlatformOrders.exporters = { toTsv, toCsv };
+  function toXlsx(template, rows) {
+    const { XLSX } = globalThis;
+    if (!XLSX) throw new Error('Excel 元件未載入，請確認工具資料夾完整後重新開啟。');
+
+    const { columns, targetSheet } = template;
+    const worksheet = XLSX.utils.aoa_to_sheet([
+      columns.map(column => column.label),
+      ...rows.map(row => columns.map(column => cellValue(column, row))),
+    ]);
+    for (const [column, { numberFormat }] of columns.entries()) {
+      if (!numberFormat) continue;
+      for (let row = 1; row <= rows.length; row++) {
+        const cell = worksheet[XLSX.utils.encode_cell({ r: row, c: column })];
+        if (cell?.t === 'n') cell.z = numberFormat;
+      }
+    }
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, targetSheet);
+    return XLSX.write(workbook, { bookType: 'xlsx', type: 'array', compression: true });
+  }
+
+  globalThis.PlatformOrders.exporters = { toTsv, toXlsx };
 })();

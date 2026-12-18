@@ -1,6 +1,10 @@
 /data/local/
 *.csv
 *.tsv
+*.xls
+*.xlsx
+*.xlsm
+*.xlsb
 !/tests/fixtures/**/*.csv
 
 # Local configuration and credentials

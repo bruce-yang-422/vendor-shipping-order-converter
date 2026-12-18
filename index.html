@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>大平台貼單工具</title>
   <link rel="stylesheet" href="assets/styles.css">
+  <script defer src="assets/vendor/sheetjs-0.20.3/xlsx.full.min.js"></script>
   <script defer src="src/core/csv.js"></script>
   <script defer src="src/core/order-converter.js"></script>
+  <script defer src="src/core/workbook.js"></script>
   <script defer src="src/core/exporters.js"></script>
   <script defer src="src/platforms/index.js"></script>
   <script defer src="src/platforms/eastern.js"></script>
@@ -39,10 +41,10 @@
         <div class="drop-zone" id="drop-zone">
           <div>
             <p id="import-description"></p>
-            <span class="muted">也可以把檔案拖到這裡</span>
+            <span class="muted">支援 XLS、CSV，也可以拖放檔案</span>
           </div>
-          <label for="report" class="button primary upload">匯入 CSV</label>
-          <input id="report" class="visually-hidden" type="file" accept=".csv,text/csv" aria-describedby="import-description import-status">
+          <label for="report" class="button primary upload">匯入報表</label>
+          <input id="report" class="visually-hidden" type="file" accept=".xls,.csv,application/vnd.ms-excel,text/csv" aria-describedby="import-description import-status">
         </div>
         <p id="import-status" class="status" role="status"></p>
       </div>
@@ -87,7 +89,7 @@
       <div class="output">
         <p class="muted">在目標貼單選取空白列的 A 欄貼上。</p>
         <div class="actions">
-          <button type="button" id="download" disabled>下載 CSV</button>
+          <button type="button" id="download" disabled>下載 XLSX</button>
           <button type="button" id="copy" class="primary" disabled>複製 A～AH</button>
         </div>
         <p id="output-status" class="status" role="status"></p>
