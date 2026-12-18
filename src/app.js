@@ -131,7 +131,7 @@
   function updatePlatform() {
     const template = activeTemplate();
     element('import-description').textContent = template.reportLabel;
-    copyButton.textContent = `複製 A～${columnLetter(template.columns.length - 1)}`;
+    element('copy-label').textContent = `複製 A～${columnLetter(template.columns.length - 1)}`;
     renderOrders(template);
   }
 

@@ -14,6 +14,10 @@
     const table = element('preview-table');
     const tableWrap = element('table-wrap');
     const empty = element('empty');
+    const emptyTitle = element('empty-title');
+    const emptyDescription = element('empty-description');
+    const search = element('order-search');
+    const pasteHelp = element('paste-help');
     const summary = element('summary');
     const summaryCounts = element('summary-counts');
     const dateStatus = element('date-status');
@@ -29,6 +33,7 @@
 
     let template;
     let rows = [];
+    let visibleOrders = 0;
     let fullView = false;
     let editingUnlocked = false;
     let scrollBeforeFill = 0;
@@ -74,7 +79,9 @@
       if (!rows.length) return;
       const orders = new Set(rows.map(row => row.values.order)).size;
       const emptyDates = rows.filter(row => !row.values.date).length;
-      summaryCounts.textContent = `${orders} 張訂單 · ${rows.length} 筆明細`;
+      summaryCounts.textContent = search.value.trim()
+        ? `顯示 ${visibleOrders} / ${orders} 張訂單`
+        : `${orders} 張訂單 · ${rows.length} 筆明細`;
       dateStatus.textContent = emptyDates ? `${emptyDates} 筆訂單日期待填` : '訂單日期已填齊';
       dateStatus.dataset.tone = emptyDates ? 'warning' : 'success';
     }
@@ -110,23 +117,41 @@
         groups.get(order).push(index);
       }
       const bodies = document.createDocumentFragment();
+      const query = search.value.trim().toLowerCase();
+      visibleOrders = 0;
       for (const group of groups.values()) {
+        if (query && !group.some(index => {
+          const { order, sku, product } = rows[index].values;
+          return [order, sku, product].some(value => value?.toLowerCase().includes(query));
+        })) continue;
         const body = document.createElement('tbody');
         body.className = 'order-group';
         for (const [position, index] of group.entries()) {
           body.append(renderOrderRow(columns, index, position === 0 ? group.length : 0));
         }
         bodies.append(body);
+        visibleOrders++;
       }
       table.replaceChildren(tableHead, bodies);
-      tableWrap.hidden = !rows.length;
-      empty.hidden = Boolean(rows.length);
+      tableWrap.hidden = !visibleOrders;
+      empty.hidden = Boolean(visibleOrders);
+      emptyTitle.textContent = query ? '找不到符合的訂單' : '尚未匯入報表';
+      emptyDescription.textContent = query
+        ? '請修改或清除搜尋關鍵字。'
+        : '選擇報表後，就能在這裡核對與編輯訂單。';
+      pasteHelp.textContent = query ? '複製與下載包含整批明細。' : '在目標貼單選取空白列的 A 欄貼上。';
+      search.disabled = !rows.length;
       editLock.disabled = !rows.length;
       editLock.toggleAttribute('data-unlocked', editingUnlocked);
       editLockLabel.textContent = editingUnlocked ? '重新上鎖' : '解鎖編輯';
       compactButton.disabled = fullButton.disabled = !rows.length;
       updateSummary();
     }
+
+    search.addEventListener('input', () => {
+      renderTable();
+      tableWrap.scrollTop = 0;
+    });
 
     function renderOrderRow(columns, index, groupSize) {
       const row = rows[index];
@@ -216,7 +241,10 @@
 
     return {
       render(nextTemplate, nextRows) {
-        if (template !== nextTemplate || rows !== nextRows) editingUnlocked = false;
+        if (template !== nextTemplate || rows !== nextRows) {
+          editingUnlocked = false;
+          search.value = '';
+        }
         template = nextTemplate;
         rows = nextRows;
         renderTable();

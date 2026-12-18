@@ -33,13 +33,16 @@ MIS 後續流程：依英文欄位代號清洗 → 上傳資料庫
 | `src/core/workbook.js` | 尋找 XLS 工作表與表頭，保留文字編號與格式中的前導零 |
 | `src/core/exporters.js` | 產生貼上用 TSV 與下載用 XLSX |
 | `assets/vendor/sheetjs-0.20.3/` | 本機 Excel 讀寫元件及 Apache 2.0 授權 |
+| `assets/vendor/fonts/` | Inter 與 Noto Sans TC 的 WOFF2 可變字型及 SIL Open Font License |
 | `src/platforms/index.js` | 建立平台註冊表 |
 | `src/platforms/eastern.js` | 註冊東森欄位對照、輸出順序、預設值與核對提示 |
-| `src/ui/preview-table.js` | 顯示欄位、接受編輯並更新摘要 |
+| `src/ui/preview-table.js` | 顯示、搜尋和編輯訂單明細，並更新摘要 |
 | `tests/` | 東森欄位、格式與輸出的自動驗證 |
 | `data/local/eastern/` | 本機報表與貼單參考檔 |
 
 專案採用傳統瀏覽器腳本，以相對路徑從根目錄的 `index.html` 載入，並透過 `PlatformOrders` 共用介面。開啟工具與發布皆免建置。新增平台時，在 `src/platforms/` 建立模板並註冊到 `PlatformOrders.platforms`，再於 `index.html` 的平台註冊腳本後面載入。使用 `node --test` 驗證欄位與輸出。
+
+macOS 優先使用系統字型。其他系統可從專案載入 Inter 和 Noto Sans TC。兩套字型取自 Google Fonts 的可變字型，保留完整字元與字重並封裝為 WOFF2。 [Inter 來源](https://github.com/google/fonts/tree/dbfdcd6cf817c18d0ea706577a40d9c490f2d821/ofl/inter) · [Noto Sans TC 來源](https://github.com/google/fonts/tree/3be1884c48c3e45b52ecc725676a08f87776373e/ofl/notosanstc)
 
 ### 使用方式
 
