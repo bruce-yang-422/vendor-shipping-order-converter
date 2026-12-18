@@ -108,7 +108,7 @@
       contents = toXlsx(template, rows);
     } catch (error) {
       outputStatus.dataset.tone = 'error';
-      outputStatus.textContent = `無法下載 XLSX。${error.message}`;
+      outputStatus.textContent = `無法下載 .xlsx 檔。${error.message}`;
       return;
     }
     const url = URL.createObjectURL(new Blob([contents], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
@@ -118,7 +118,7 @@
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     outputStatus.dataset.tone = 'success';
-    outputStatus.textContent = `已產生 ${rows.length} 筆明細的 XLSX。`;
+    outputStatus.textContent = `已產生 ${rows.length} 筆明細的 .xlsx 檔。`;
   }
 
   function updatePlatform() {

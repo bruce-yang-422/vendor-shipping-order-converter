@@ -81,7 +81,8 @@ h3 { font-size: 14px; line-height: 1.35; font-weight: 650; }
   align-items: center;
   gap: 24px;
 }
-.app-bar h1 { white-space: nowrap; }
+.app-name { min-width: 0; }
+.app-name p { margin-top: 2px; color: var(--dim); font-size: 11px; }
 .app-bar nav { display: flex; flex: 1; gap: 4px; }
 .app-bar nav a {
   padding: 7px 10px;
@@ -167,7 +168,7 @@ button[aria-pressed="true"]:not(:disabled) { color: var(--primary-ink); backgrou
 .themes button, .views button { min-height: 28px; padding: 4px 9px; border: 0; }
 .themes button { font-size: 12px; }
 
-.import-card { scroll-margin-top: 72px; }
+.import-card, .preview-card { scroll-margin-top: 72px; }
 .card-heading {
   display: flex;
   flex-wrap: wrap;
@@ -202,7 +203,6 @@ button[aria-pressed="true"]:not(:disabled) { color: var(--primary-ink); backgrou
 .drop-zone:has(input:focus-visible) .upload { outline: 2px solid var(--primary); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
-.preview-card { scroll-margin-top: 72px; }
 .preview-header, .output {
   display: flex;
   align-items: center;
@@ -289,10 +289,10 @@ td:has(.hint[data-tone="error"]) { background: color-mix(in srgb, var(--error-bg
 }
 
 @media (max-width: 520px) {
-  .app-bar-inner { justify-content: space-between; }
-  .app-bar nav { flex: 0; }
-  .app-bar nav a:first-child { display: none; }
+  .app-bar-inner { flex-wrap: wrap; gap: 6px 10px; padding-block: 8px; }
+  .app-name { flex-basis: 100%; }
   .app-bar nav a { white-space: nowrap; }
+  .import-card, .preview-card { scroll-margin-top: 112px; }
   .import-fields { grid-template-columns: minmax(0, 1fr); }
   .drop-zone { padding: 8px; }
   .preview-card :is(th, td).product { min-width: 255px; }

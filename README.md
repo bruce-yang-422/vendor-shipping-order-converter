@@ -1,4 +1,6 @@
-<h1 align="center">大平台貼單工具</h1>
+<h1 align="center">廠商出貨訂單格式轉換工具</h1>
+
+<p align="center" lang="en">Vendor Shipping Order Format Converter</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white" alt="HTML5">
@@ -24,11 +26,11 @@
 
 ## 快速開始
 
-不需安裝套件或建置，用瀏覽器開啟專案根目錄的 [index.html](./index.html) 即可。
+可直接開啟[線上工具](https://vendor-orders.stack-base.com/)，也可以用瀏覽器開啟專案根目錄的 [index.html](./index.html)。兩種方式皆免安裝、免建置。
 
 1. 選擇或拖入東森購物「訂單出貨報表」XLS，一次一個檔案。既有的 CSV 也可匯入。
 2. 核對收件資料、貨號、數量、件數與贈品，並補上已確認的訂單日期（`YYYY/MM/DD`）。
-3. 按「複製 A～AH」，在「東森」分頁選取空白列的 A 欄貼上，也可以按「下載 XLSX」另存。
+3. 按「複製 A～AH」，在「東森」分頁選取空白列的 A 欄貼上，也可以按「下載 xlsx」另存。
 
 > [!IMPORTANT]
 >
@@ -64,7 +66,7 @@ flowchart LR
     C -- 是 --> E["依平台模板<br/>轉換欄位"]
     E --> F["預覽、核對與編輯"]
     F --> G["複製 TSV"]
-    F --> H["下載 XLSX"]
+    F --> H["下載 xlsx"]
     G --> I["貼到「東森」分頁"]
 ```
 
