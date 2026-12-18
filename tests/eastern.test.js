@@ -30,7 +30,7 @@ test('Eastern identifies the default and unlockable preview fields', () => {
     'quantity', 'note', 'packages', 'date',
   ]);
   assert.deepEqual(Array.from(template.columns.filter(column => column.lockable), column => column.key), [
-    'sku', 'product', 'name', 'address', 'mobile', 'amount', 'settlement',
+    'sku', 'color', 'style', 'product', 'name', 'address', 'dayPhone', 'nightPhone', 'mobile', 'amount', 'settlement',
   ]);
 });
 
@@ -109,6 +109,28 @@ test('Eastern recognizes alternate labels without accepting reports missing deli
   const omitted = new Set(['訂單項次', '客戶名稱', '客戶電話', '配送地址']);
   const shippingSummary = headers.filter(header => !omitted.has(header));
   assert.throws(() => convertRows([shippingSummary], template), /缺少欄位：訂單項次、客戶名稱、客戶電話、配送地址。$/);
+});
+
+test('Eastern starts D and E blank and exports manual edits under the original headings', () => {
+  const [headers, product, gift] = structuredClone(csv.parseCsv(fixture));
+  headers.push('顏色', '款式');
+  product.push('共同', '高齡犬羊肉／雞肉');
+  gift.push('粗', '共同');
+  const rows = context.PlatformOrders.orderConverter.convertRows([headers, product, gift], template);
+  const copied = () => exporters.toTsv(template.columns, rows).split('\n').map(row => row.split('\t').slice(3, 5));
+  assert.deepEqual(copied(), [['', ''], ['', '']]);
+  assert.deepEqual(Array.from(template.columns.slice(3, 5), column => column.display || column.label), ['顏色', '款式']);
+
+  rows[0].values.color = 'C41-4';
+  rows[0].values.style = '補運費';
+  assert.deepEqual(copied(), [['C41-4', '補運費'], ['', '']]);
+
+  const output = XLSX.read(exporters.toXlsx(template, rows), { type: 'array' }).Sheets.東森;
+  assert.deepEqual([output.D1.v, output.E1.v, output.D2.v, output.E2.v, output.D3.v, output.E3.v], [
+    '顏色', '款式', 'C41-4', '補運費', '', '',
+  ]);
+  assert.ok(rows[0].hints.product.includes('來源規格：高齡犬羊肉／雞肉'));
+  assert.ok(rows[1].hints.product.includes('來源規格：粗'));
 });
 
 test('Eastern shows distinct pack and loose-unit counts only for a single clear bundle size', () => {
@@ -213,11 +235,14 @@ test('TSV and XLSX use all 34 columns and include manual edits', () => {
   const rows = convertReport(fixture, template);
   rows[0].values.date = '2026/12/18';
   rows[0].values.sku = '0000124';
+  rows[0].values.dayPhone = '0212345678';
+  rows[0].values.nightPhone = '031234567';
   rows[0].values.note = '=待核對';
   rows[0].values.amount = '1,499.00';
   const tsv = exporters.toTsv(template.columns, rows).split('\n').map(row => row.split('\t'));
   assert.ok(tsv.every(row => row.length === 34));
   assert.equal(tsv[0][6], '1');
+  assert.deepEqual(tsv[0].slice(11, 14), ['0212345678', '031234567', '0900000001']);
   assert.equal(tsv[0][17], "'=待核對");
   assert.equal(tsv[0][26], '1499');
   assert.equal(tsv[0][33], '2026/12/18');
@@ -230,6 +255,10 @@ test('TSV and XLSX use all 34 columns and include manual edits', () => {
   assert.equal(sheet.B2.v, '000081');
   assert.equal(sheet.C2.t, 's');
   assert.equal(sheet.C2.v, '0000124');
+  assert.equal(sheet.L2.t, 's');
+  assert.equal(sheet.L2.v, '0212345678');
+  assert.equal(sheet.M2.t, 's');
+  assert.equal(sheet.M2.v, '031234567');
   assert.equal(sheet.N2.v, '0900000001');
   assert.equal(sheet.R2.v, '=待核對');
   assert.equal(sheet.R2.f, undefined);
