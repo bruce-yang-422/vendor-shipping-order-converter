@@ -1,0 +1,158 @@
+(() => {
+  const numericColumns = new Set(['quantity', 'price', 'collectionAmount', 'packages', 'amount', 'settlement', 'cost', 'profit', 'extraFreight']);
+
+  function columnLetter(index) {
+    let label = '';
+    for (let column = index + 1; column > 0; column = Math.floor((column - 1) / 26)) {
+      label = String.fromCharCode(65 + (column - 1) % 26) + label;
+    }
+    return label;
+  }
+
+  function createPreview(onEdit) {
+    const element = id => document.getElementById(id);
+    const panel = element('preview-card');
+    const tableHead = element('table-head');
+    const tableBody = element('table-body');
+    const tableWrap = element('table-wrap');
+    const empty = element('empty');
+    const summary = element('summary');
+    const compactButton = element('compact-view');
+    const fullButton = element('full-view');
+    const wideButton = element('wide-view');
+    const fillButton = element('fill-view');
+    const fillLabel = element('fill-label');
+    const outsidePanel = document.querySelectorAll('[data-outside-editor]');
+    const widePreference = 'platformOrdersPreviewWide';
+
+    let template;
+    let rows = [];
+    let fullView = false;
+    let scrollBeforeFill = 0;
+
+    function setWide(wide) {
+      panel.toggleAttribute('data-wide', wide);
+      wideButton.setAttribute('aria-pressed', String(wide));
+      wideButton.title = wide ? '恢復原本寬度' : '展開至視窗寬度';
+    }
+
+    try { setWide(localStorage.getItem(widePreference) === 'true'); } catch { /* Local storage may be unavailable. */ }
+    wideButton.addEventListener('click', () => {
+      const wide = !panel.hasAttribute('data-wide');
+      setWide(wide);
+      try { localStorage.setItem(widePreference, String(wide)); } catch { /* The layout still applies to this page. */ }
+    });
+
+    function setFill(filled) {
+      if (filled) scrollBeforeFill = window.scrollY;
+      panel.toggleAttribute('data-fill', filled);
+      document.documentElement.classList.toggle('preview-fill', filled);
+      for (const section of outsidePanel) section.inert = filled;
+      fillLabel.textContent = filled ? '退出滿版' : '滿版編輯';
+      if (!filled) {
+        window.scrollTo(0, scrollBeforeFill);
+        fillButton.focus({ preventScroll: true });
+      }
+    }
+
+    fillButton.addEventListener('click', () => {
+      setFill(!panel.hasAttribute('data-fill'));
+    });
+
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && panel.hasAttribute('data-fill')) {
+        event.preventDefault();
+        setFill(false);
+      }
+    });
+
+    function updateSummary() {
+      const orders = new Set(rows.map(row => row.values.order)).size;
+      const emptyDates = rows.filter(row => !row.values.date).length;
+      summary.textContent = rows.length
+        ? `${orders} 張訂單 · ${rows.length} 筆明細 · ${emptyDates} 筆訂單日期待填`
+        : '';
+    }
+
+    function renderTable() {
+      const columns = template.columns.filter(column => fullView || column.compact);
+      const headings = document.createElement('tr');
+      for (const column of columns) {
+        const heading = document.createElement('th');
+        heading.scope = 'col';
+        heading.className = column.size || '';
+        heading.classList.toggle('numeric', numericColumns.has(column.key));
+        const position = document.createElement('span');
+        position.className = 'column-letter';
+        position.textContent = columnLetter(template.columns.indexOf(column));
+        heading.append(position, column.display || column.label || '空白');
+        headings.append(heading);
+      }
+      tableHead.replaceChildren(headings);
+
+      const body = document.createDocumentFragment();
+      for (const [index, row] of rows.entries()) {
+        const tr = document.createElement('tr');
+        for (const column of columns) {
+          const cell = document.createElement('td');
+          cell.className = column.size || '';
+          cell.classList.toggle('numeric', numericColumns.has(column.key));
+          const value = row.values[column.key] || '';
+          if (column.editable) {
+            const multiline = column.size === 'product' || column.size === 'address';
+            const input = document.createElement(multiline ? 'textarea' : 'input');
+            input.value = value;
+            if (column.placeholder) input.placeholder = column.placeholder;
+            input.dataset.row = index;
+            input.dataset.key = column.key;
+            input.setAttribute('aria-label', `第 ${index + 1} 筆 ${column.display || column.label}`);
+            cell.append(input);
+          } else {
+            cell.textContent = value;
+          }
+
+          for (const hint of (row.hints[column.key] || []).filter(Boolean)) {
+            const description = document.createElement('small');
+            description.className = 'hint';
+            description.textContent = hint;
+            cell.append(description);
+          }
+          tr.append(cell);
+        }
+        body.append(tr);
+      }
+      tableBody.replaceChildren(body);
+      tableWrap.hidden = !rows.length;
+      empty.hidden = Boolean(rows.length);
+      compactButton.disabled = fullButton.disabled = !rows.length;
+      updateSummary();
+    }
+
+    for (const [button, showAll] of [[compactButton, false], [fullButton, true]]) {
+      button.addEventListener('click', () => {
+        fullView = showAll;
+        compactButton.setAttribute('aria-pressed', String(!fullView));
+        fullButton.setAttribute('aria-pressed', String(fullView));
+        renderTable();
+      });
+    }
+
+    tableBody.addEventListener('input', event => {
+      const { row, key } = event.target.dataset;
+      if (row === undefined) return;
+      rows[row].values[key] = event.target.value.trim();
+      if (key === 'date') updateSummary();
+      onEdit();
+    });
+
+    return {
+      render(nextTemplate, nextRows) {
+        template = nextTemplate;
+        rows = nextRows;
+        renderTable();
+      },
+    };
+  }
+
+  globalThis.PlatformOrders.preview = { columnLetter, createPreview };
+})();

@@ -1,0 +1,136 @@
+<h1 align="center">大平台貼單工具</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white" alt="HTML5">
+  <img src="https://img.shields.io/badge/JavaScript-原生-F7DF1E?logo=javascript&logoColor=F7DF1E" alt="原生 JavaScript">
+  <img src="https://img.shields.io/badge/建置-免建置-006D63" alt="免建置">
+  <img src="https://img.shields.io/badge/測試-node_----test-5FA04E?logo=nodedotjs&logoColor=white" alt="測試：node --test">
+</p>
+
+將電商平台的每日訂單出貨報表，轉成可直接貼進「大平台貼單」試算表的資料列。目前支援**東森購物**，輸出對應「東森」分頁的 A～AH 共 34 欄。
+
+工具是純前端網頁，訂單資料只在瀏覽器內處理，不會上傳。
+
+## 功能
+
+- **匯入 CSV**：以選檔或拖放匯入，自動辨識 UTF-8 與 Big5 編碼。
+- **依欄名對照**：來源欄位順序不影響結果，缺少必要欄位或欄名重複時會顯示錯誤。
+- **核對提示**：標示贈品、組合包、來源規格、備註與配送需求，提醒人工確認。
+- **線上編輯**：可切換「出貨欄位」與「完整欄位」，直接在預覽表格中修改。
+- 按**「放大表格」**展開預覽寬度，或切到**「滿版編輯」**讓表格佔滿分頁的可視範圍。按 Esc 或「退出滿版」返回。
+- **亮暗主題**可在頂部切換 Light 或 Dark，瀏覽器會記住選擇。
+- **複製或下載**：複製 A～AH 明細，或下載含表頭的 UTF-8 CSV。
+- **保護資料格式**：所有欄位以文字處理，保留前導零；可能被試算表當成公式的文字會加上 `'`。
+
+## 快速開始
+
+不需安裝套件或建置，用瀏覽器開啟專案根目錄的 [index.html](./index.html) 即可。
+
+1. 選擇或拖入東森購物「訂單出貨報表」CSV，一次一個檔案。
+2. 核對收件資料、貨號、數量、件數與贈品，並補上已確認的訂單日期（`YYYY/MM/DD`）。
+3. 按「複製 A～AH」，在「東森」分頁選取空白列的 A 欄貼上；也可以按「下載 CSV」另存。
+
+> [!IMPORTANT]
+>
+> - 貼上前，先確認目標貼單尚未登錄同一批訂單，以免重複貼單。
+> - 將訂單編號、商品貨號、電話與對帳用品編號的目標欄位設為純文字，以免試算表移除前導零。
+> - 資料只存在頁面記憶體中，關閉或重新整理頁面前，請先複製或下載結果。
+
+### 匯入格式
+
+第一列須為中文表頭，並包含下列欄位：
+
+`訂單號碼`、`訂單項次`、`銷售編號`、`商品名稱`、`廠商商品號碼`、`數量`、`售價`、`成本`、`客戶名稱`、`客戶電話`、`配送地址`
+
+每筆明細的 `訂單號碼` 與 `訂單項次` 不可空白。工具也接受英文欄位代號表頭，以及中英文兩列表頭的參考檔。東森的「銷售報表」欄位不同，無法匯入。
+
+### 需要人工確認的欄位
+
+| 欄位 | 原因 |
+| --- | --- |
+| 出貨商品編號、商品名稱 | 贈品可能換貨號或品名 |
+| 數量 | 組合包的訂購數量可能與實際出貨數量不同 |
+| 件數 | 預設為 1，需依實際包裝調整 |
+| 訂單金額 | 僅在數量為 1 且售價格式有效時自動帶入 |
+| 訂單日期 | 出貨報表未提供下單日期 |
+
+## 運作方式
+
+```mermaid
+flowchart LR
+    A["訂單出貨報表 CSV"] --> B["解碼與解析"]
+    B --> C{"表頭與明細<br/>是否有效？"}
+    C -- 否 --> D["顯示錯誤"]
+    C -- 是 --> E["依平台模板<br/>轉換欄位"]
+    E --> F["預覽、核對與編輯"]
+    F --> G["複製 TSV"]
+    F --> H["下載 CSV"]
+    G --> I["貼到「東森」分頁"]
+```
+
+成功匯入新報表會取代目前批次，匯入失敗則保留原有資料，切換平台會清空批次：
+
+```mermaid
+stateDiagram-v2
+    state "尚無資料" as Empty
+    state "核對中" as Review
+    [*] --> Empty
+    Empty --> Review: 匯入成功
+    Empty --> Empty: 匯入失敗
+    Review --> Review: 編輯、匯入新批次或匯入失敗
+    Review --> Empty: 切換平台
+```
+
+## 專案結構
+
+```text
+yijia-platform-orders/
+├── index.html                  # 網頁入口
+├── assets/
+│   └── styles.css              # 介面樣式
+├── src/
+│   ├── app.js                  # 串接匯入、預覽、複製與下載
+│   ├── core/
+│   │   ├── csv.js              # CSV 解碼與解析
+│   │   ├── order-converter.js  # 驗證報表並套用平台模板
+│   │   └── exporters.js        # 產生 TSV 與 CSV
+│   ├── platforms/
+│   │   ├── index.js            # 平台註冊表
+│   │   └── eastern.js          # 東森購物模板
+│   └── ui/
+│       └── preview-table.js    # 可編輯的預覽表格
+├── tests/
+│   ├── eastern.test.js         # 自動化測試
+│   └── fixtures/eastern/       # 虛構測試資料
+├── data/local/eastern/         # 本機真實報表（不納入版控）
+└── ARCHITECTURE.md             # 架構與欄位規格
+```
+
+## 開發
+
+### 執行測試
+
+測試使用 Node.js 內建的測試執行器，不需安裝相依套件：
+
+```bash
+node --test
+```
+
+### 新增平台
+
+1. 在 `src/platforms/` 建立平台模板，定義來源表頭、必要欄位、輸出欄位與轉換規則，可參考 [eastern.js](./src/platforms/eastern.js)。
+2. 將模板註冊到 `PlatformOrders.platforms`。
+3. 在 `index.html` 中，於 `src/platforms/index.js` 之後、`src/app.js` 之前載入新模板。
+4. 在 `tests/` 補上測試，並只使用虛構資料。
+
+### 部署到 GitHub Pages
+
+將發布來源設為專案根目錄即可。資源皆以相對路徑載入，不需建置。
+
+### 資料安全
+
+真實報表含收件人個資，請放在 `data/local/`。`.gitignore` 已排除該目錄及所有 CSV、TSV 檔，僅保留 `tests/fixtures/` 內的 CSV 測試資料。
+
+## 相關文件
+
+完整的欄位對照、輸出規格與作業規則，請參閱 [ARCHITECTURE.md](./ARCHITECTURE.md)。

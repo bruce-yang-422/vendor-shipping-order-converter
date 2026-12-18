@@ -1,0 +1,28 @@
+/data/local/
+*.csv
+*.tsv
+!/tests/fixtures/**/*.csv
+
+# Local configuration and credentials
+.env
+.env.*
+.npmrc
+.netrc
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+id_ecdsa*
+credentials*.json
+service-account*.json
+
+# Dependencies and generated files
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo

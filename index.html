@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>大平台貼單工具</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script defer src="src/core/csv.js"></script>
+  <script defer src="src/core/order-converter.js"></script>
+  <script defer src="src/core/exporters.js"></script>
+  <script defer src="src/platforms/index.js"></script>
+  <script defer src="src/platforms/eastern.js"></script>
+  <script defer src="src/ui/preview-table.js"></script>
+  <script defer src="src/app.js"></script>
+</head>
+<body>
+  <header class="app-bar" data-outside-editor>
+    <div class="shell app-bar-inner">
+      <h1>大平台貼單工具</h1>
+      <nav aria-label="頁面區塊">
+        <a href="#import-card">匯入訂單</a>
+        <a href="#preview-card">核對貼單</a>
+      </nav>
+      <div class="themes" role="group" aria-label="顯示主題">
+        <button type="button" data-theme-choice="light" aria-pressed="true">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="shell card import-card" id="import-card" aria-labelledby="import-heading" data-outside-editor>
+      <div class="card-heading">
+        <h2 id="import-heading">匯入訂單</h2>
+        <span class="muted">訂單資料在本機處理</span>
+      </div>
+      <div class="import-fields">
+        <label class="field">平台<select id="platform"></select></label>
+        <div class="drop-zone" id="drop-zone">
+          <div>
+            <p id="import-description"></p>
+            <span class="muted">也可以把檔案拖到這裡</span>
+          </div>
+          <label for="report" class="button primary upload">匯入 CSV</label>
+          <input id="report" class="visually-hidden" type="file" accept=".csv,text/csv" aria-describedby="import-description import-status">
+        </div>
+        <p id="import-status" class="status" role="status"></p>
+      </div>
+    </section>
+
+    <section class="shell card preview-card" id="preview-card" aria-labelledby="preview-heading">
+      <div class="preview-header">
+        <div>
+          <h2 id="preview-heading">核對貼單</h2>
+          <p id="summary" class="muted" aria-live="polite"></p>
+        </div>
+        <div class="preview-controls">
+          <div class="views" role="group" aria-label="預覽欄位">
+            <button type="button" id="compact-view" aria-pressed="true">出貨欄位</button>
+            <button type="button" id="full-view" aria-pressed="false">完整欄位</button>
+          </div>
+          <div class="preview-size" role="group" aria-label="表格大小">
+            <button type="button" id="wide-view" aria-controls="preview-card" aria-pressed="false" title="展開至視窗寬度">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5v14m18-14v14M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3"/></svg>
+              放大表格
+            </button>
+            <button type="button" id="fill-view" aria-controls="preview-card">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path class="fill-enter-icon" d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>
+                <path class="fill-exit-icon" d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"/>
+              </svg>
+              <span id="fill-label">滿版編輯</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <p id="empty" class="empty">匯入報表後即可核對與編輯。</p>
+      <div id="table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="大平台貼單明細" hidden>
+        <table>
+          <thead id="table-head"></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+      <div class="output">
+        <p class="muted">在目標貼單選取空白列的 A 欄貼上。</p>
+        <div class="actions">
+          <button type="button" id="download" disabled>下載 CSV</button>
+          <button type="button" id="copy" class="primary" disabled>複製 A～AH</button>
+        </div>
+        <p id="output-status" class="status" role="status"></p>
+        <textarea id="copy-fallback" aria-label="可手動複製的貼單資料" readonly hidden></textarea>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
