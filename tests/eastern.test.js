@@ -52,8 +52,8 @@ test('Eastern preserves distinct items and identifies fields for manual review',
   assert.equal(product.values.sku, '0000123');
   assert.equal(product.values.mobile, '0900000001');
   assert.equal(product.values.amount, '1,499.00');
-  assert.ok(product.hints.product.some(hint => String(hint).includes('組合包')));
-  assert.ok(gift.hints.product.some(hint => String(hint).includes('贈品')));
+  assert.ok(product.hints.product.some(hint => hint && hint.tone === 'warning' && hint.text.includes('組合包')));
+  assert.ok(gift.hints.product.some(hint => hint && hint.tone === 'error' && hint.text.includes('贈品')));
   assert.equal(gift.values.amount, '');
 });
 

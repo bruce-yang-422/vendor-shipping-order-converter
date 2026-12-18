@@ -49,6 +49,7 @@
 
   function resetOutput() {
     outputStatus.textContent = '';
+    delete outputStatus.dataset.tone;
     copyFallback.value = '';
     copyFallback.hidden = true;
   }
@@ -57,7 +58,7 @@
     const run = ++currentImport;
     const template = activeTemplate();
     importStatus.textContent = '讀取報表中…';
-    importStatus.dataset.error = 'false';
+    importStatus.dataset.tone = 'primary';
     try {
       if (!/\.csv$/i.test(file.name)) throw new Error('請選擇 .csv 檔案。');
       const text = decodeReport(await file.arrayBuffer());
@@ -67,10 +68,11 @@
       sourceName = file.name;
       resetOutput();
       renderOrders(template);
+      importStatus.dataset.tone = 'success';
       importStatus.textContent = `已匯入 ${sourceName}`;
     } catch (error) {
       if (run !== currentImport) return;
-      importStatus.dataset.error = 'true';
+      importStatus.dataset.tone = 'error';
       importStatus.textContent = error.message;
     }
   }
@@ -87,12 +89,14 @@
       copyFallback.hidden = false;
       copyFallback.select();
       if (!document.execCommand?.('copy')) {
+        outputStatus.dataset.tone = 'warning';
         outputStatus.textContent = '請按 Ctrl+C 複製已選取的貼單資料。';
         return;
       }
     }
     if (data !== rows) return;
     resetOutput();
+    outputStatus.dataset.tone = 'success';
     outputStatus.textContent = `已複製 ${data.length} 筆明細，請從「${template.targetSheet}」分頁的空白列 A 欄貼上。`;
   }
 
@@ -105,6 +109,7 @@
     link.download = `${template.targetName}_${sourceName.replace(/\.csv$/i, '')}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    outputStatus.dataset.tone = 'success';
     outputStatus.textContent = `已產生 ${rows.length} 筆明細的 CSV。`;
   }
 
@@ -124,6 +129,7 @@
     rows = [];
     sourceName = '';
     importStatus.textContent = '';
+    delete importStatus.dataset.tone;
     resetOutput();
     updatePlatform();
   });
@@ -146,7 +152,7 @@
     if (event.dataTransfer.files.length === 1) {
       importReport(event.dataTransfer.files[0]);
     } else {
-      importStatus.dataset.error = 'true';
+      importStatus.dataset.tone = 'error';
       importStatus.textContent = '一次請放入一個 CSV 檔。';
     }
   });

@@ -17,6 +17,8 @@
     const tableWrap = element('table-wrap');
     const empty = element('empty');
     const summary = element('summary');
+    const summaryCounts = element('summary-counts');
+    const dateStatus = element('date-status');
     const compactButton = element('compact-view');
     const fullButton = element('full-view');
     const wideButton = element('wide-view');
@@ -67,11 +69,13 @@
     });
 
     function updateSummary() {
+      summary.hidden = !rows.length;
+      if (!rows.length) return;
       const orders = new Set(rows.map(row => row.values.order)).size;
       const emptyDates = rows.filter(row => !row.values.date).length;
-      summary.textContent = rows.length
-        ? `${orders} 張訂單 · ${rows.length} 筆明細 · ${emptyDates} 筆訂單日期待填`
-        : '';
+      summaryCounts.textContent = `${orders} 張訂單 · ${rows.length} 筆明細`;
+      dateStatus.textContent = emptyDates ? `${emptyDates} 筆訂單日期待填` : '訂單日期已填齊';
+      dateStatus.dataset.tone = emptyDates ? 'warning' : 'success';
     }
 
     function renderTable() {
@@ -82,6 +86,7 @@
         heading.scope = 'col';
         heading.className = column.size || '';
         heading.classList.toggle('numeric', numericColumns.has(column.key));
+        if (column.headerTone) heading.dataset.tone = column.headerTone;
         const position = document.createElement('span');
         position.className = 'column-letter';
         position.textContent = columnLetter(template.columns.indexOf(column));
@@ -114,7 +119,12 @@
           for (const hint of (row.hints[column.key] || []).filter(Boolean)) {
             const description = document.createElement('small');
             description.className = 'hint';
-            description.textContent = hint;
+            if (typeof hint === 'string') {
+              description.textContent = hint;
+            } else {
+              description.textContent = hint.text;
+              description.dataset.tone = hint.tone;
+            }
             cell.append(description);
           }
           tr.append(cell);

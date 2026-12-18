@@ -32,7 +32,7 @@
     <section class="shell card import-card" id="import-card" aria-labelledby="import-heading" data-outside-editor>
       <div class="card-heading">
         <h2 id="import-heading">匯入訂單</h2>
-        <span class="muted">訂單資料在本機處理</span>
+        <span class="status-label" data-tone="success">訂單資料在本機處理</span>
       </div>
       <div class="import-fields">
         <label class="field">平台<select id="platform"></select></label>
@@ -52,7 +52,10 @@
       <div class="preview-header">
         <div>
           <h2 id="preview-heading">核對貼單</h2>
-          <p id="summary" class="muted" aria-live="polite"></p>
+          <p id="summary" class="muted" aria-live="polite" hidden>
+            <span id="summary-counts"></span>
+            <span id="date-status" class="status-label"></span>
+          </p>
         </div>
         <div class="preview-controls">
           <div class="views" role="group" aria-label="預覽欄位">
