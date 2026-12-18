@@ -81,6 +81,18 @@ h3 { font-size: 14px; line-height: 1.35; font-weight: 650; }
   align-items: center;
   gap: 24px;
 }
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.app-logo {
+  display: block;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+}
 .app-name { min-width: 0; }
 .app-name p { margin-top: 2px; color: var(--dim); font-size: 11px; }
 .app-bar nav { display: flex; flex: 1; gap: 4px; }
@@ -259,6 +271,7 @@ th.numeric, td.numeric, td.numeric input { text-align: right; }
 td input, td textarea { display: block; width: 100%; padding: 4px 6px; min-height: 29px; }
 td textarea { min-height: 3.1em; resize: vertical; }
 td input::placeholder { color: var(--dim); }
+td input[aria-invalid="true"] { border-color: var(--error); background: var(--error-bg); }
 td input[data-key="date"]:placeholder-shown {
   border-color: color-mix(in srgb, var(--warning) 56%, var(--border));
   background: var(--warning-bg);
@@ -275,6 +288,16 @@ td input[data-key="date"]:placeholder-shown::placeholder { color: var(--warning-
   background: var(--tone-bg);
   font-weight: 600;
 }
+.preview-card td.narrow:has(.hint-with-value) { min-width: 124px; }
+.hint.hint-with-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+}
+.hint-with-value strong { font-size: 15px; white-space: nowrap; }
 td:has(.hint[data-tone="error"]) { background: color-mix(in srgb, var(--error-bg) 62%, var(--surface)); }
 .output { border-top: 1px solid var(--row-border); }
 .output .status, #copy-fallback { flex-basis: 100%; }
@@ -290,7 +313,8 @@ td:has(.hint[data-tone="error"]) { background: color-mix(in srgb, var(--error-bg
 
 @media (max-width: 520px) {
   .app-bar-inner { flex-wrap: wrap; gap: 6px 10px; padding-block: 8px; }
-  .app-name { flex-basis: 100%; }
+  .app-brand { flex-basis: 100%; }
+  .app-logo { width: 32px; height: 32px; }
   .app-bar nav a { white-space: nowrap; }
   .import-card, .preview-card { scroll-margin-top: 112px; }
   .import-fields { grid-template-columns: minmax(0, 1fr); }

@@ -109,12 +109,14 @@
             input.dataset.row = index;
             input.dataset.key = column.key;
             input.setAttribute('aria-label', `第 ${index + 1} 筆 ${column.display || column.label}`);
+            if (column.normalize) input.setAttribute('aria-invalid', String(column.normalize(value, row) === null));
             cell.append(input);
           } else {
             cell.textContent = value;
           }
 
-          for (const hint of (row.hints[column.key] || []).filter(Boolean)) {
+          const quantityHintIds = [];
+          for (const [hintIndex, hint] of (row.hints[column.key] || []).filter(Boolean).entries()) {
             const description = document.createElement('small');
             description.className = 'hint';
             if (typeof hint === 'string') {
@@ -122,8 +124,19 @@
             } else {
               description.textContent = hint.text;
               description.dataset.tone = hint.tone;
+              if (hint.value) {
+                description.id = `preview-hint-${index}-${column.key}-${hintIndex}`;
+                quantityHintIds.push(description.id);
+                description.classList.add('hint-with-value');
+                const quantity = document.createElement('strong');
+                quantity.textContent = hint.value;
+                description.append(' ', quantity);
+              }
             }
             cell.append(description);
+          }
+          if (quantityHintIds.length) {
+            cell.querySelector('input, textarea')?.setAttribute('aria-describedby', quantityHintIds.join(' '));
           }
           tr.append(cell);
         }
@@ -151,6 +164,18 @@
       rows[row].values[key] = event.target.value.trim();
       if (key === 'date') updateSummary();
       onEdit();
+    });
+
+    tableBody.addEventListener('change', event => {
+      const input = event.target;
+      const { row, key } = input.dataset;
+      const column = template.columns.find(column => column.key === key);
+      if (!column?.normalize) return;
+      const normalized = column.normalize(input.value.trim(), rows[row]);
+      input.setAttribute('aria-invalid', String(normalized === null));
+      if (normalized === null) return;
+      input.value = normalized;
+      rows[row].values[key] = normalized;
     });
 
     return {

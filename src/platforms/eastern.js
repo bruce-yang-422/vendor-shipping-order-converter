@@ -39,7 +39,10 @@
     { key: 'accountSuffix', label: '末五碼', editable: true },
     { key: 'payment', label: '付款方式' },
     { key: 'invoice', label: '發票編號' },
-    { key: 'amount', label: '訂單金額', editable: true, compact: true, numeric: true, numberFormat: '#,##0.00' },
+    {
+      key: 'amount', label: '訂單金額', editable: true, compact: true, numeric: true, numberFormat: '0',
+      normalize: normalizeAmount, invalidMessage: '請填正整數，零元贈品可填 0。',
+    },
     { key: 'settlement', label: '對帳金額', compact: true, numeric: true },
     { key: 'cost', label: '成本', numeric: true },
     { key: 'profit', label: '利潤', numeric: true },
@@ -49,22 +52,45 @@
     { key: 'date', label: '訂單日期', editable: true, compact: true, placeholder: 'YYYY/MM/DD', headerTone: 'warning' },
   ];
 
-  const easternAmount = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  function normalizeAmount(value, { isGift }) {
+    if (!value) return '';
+    if (!/^\+?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(value)) return null;
+    const amount = Number(value.replaceAll(',', ''));
+    return Number.isSafeInteger(amount) && (amount > 0 || isGift) ? String(amount) : null;
+  }
+
+  function formatStockinDate(value = '') {
+    const date = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[ T]\d{1,2}:)/.exec(value)
+      || /^(\d{4})(\d{2})(\d{2})$/.exec(value);
+    if (!date) return value;
+    const [, year, month, day] = date;
+    return `${year}/${month.padStart(2, '0')}/${day.padStart(2, '0')}`;
+  }
+
+  function bundleQuantityHints(matches, sourceQuantity) {
+    if (matches.length !== 1) return [];
+    const [, multiplier, unit] = matches[0];
+    const packs = Number(sourceQuantity);
+    const pieces = packs * Number(multiplier);
+    if (!Number.isSafeInteger(packs) || packs < 1 || !Number.isSafeInteger(pieces)) return [];
+
+    return [
+      '依原訂購量核對',
+      { text: '整包撿貨', value: `${packs} 組`, tone: 'warning' },
+      { text: '拆開撿貨', value: `${pieces} ${unit}`, tone: 'warning' },
+    ];
+  }
 
   function mapEasternOrder(source) {
     const mobile = /^9\d{8}$/.test(source.customer_phone) ? `0${source.customer_phone}` : source.customer_phone;
-    const price = source.unit_price.replaceAll(',', '');
-    const formattedAmount = Number(source.quantity) === 1 && /^\d+(?:\.\d{1,2})?$/.test(price)
-      ? easternAmount.format(Number(price))
-      : '';
-    const gift = source.gift_info || source.order_type?.includes('贈品');
-    const bundleSize = source.product_name_platform.match(/[x×]\s*(\d+)\s*(?:包|入|瓶|罐|盒|袋|組)/i);
+    const isGift = Boolean(source.gift_info || source.order_type?.includes('贈品'));
+    const amount = Number(source.quantity) === 1 ? normalizeAmount(source.unit_price, { isGift }) ?? '' : '';
+    const bundleMatches = [...source.product_name_platform.matchAll(/[x×]\s*(\d+)\s*(包|入|瓶|罐|盒|袋|組)/gi)];
+    const possibleBundle = bundleMatches.some(match => Number(match[1]) > 1);
     const variants = [source.color, source.style].filter(value => value && value !== '共同');
 
     return {
+      isGift,
       values: {
         order: source.order_sn,
         sku: source.seller_product_sn,
@@ -83,18 +109,20 @@
         packages: '1',
         payment: '東森購物',
         invoice: '免開',
-        amount: formattedAmount,
+        amount,
         settlement: source.cost_to_platform,
         saleId: source.product_sale_id,
+        date: formatStockinDate(source.expected_stockin_date),
       },
       hints: {
         order: [`項次 ${source.item_no}`],
         product: [
-          gift && { text: '贈品，請核對貨號、品名和數量', tone: 'error' },
-          bundleSize && Number(bundleSize[1]) > 1 && { text: '組合包，請核對出貨數量', tone: 'warning' },
+          isGift && { text: '贈品，請核對貨號、品名和數量', tone: 'error' },
+          possibleBundle && { text: '可能是組合包，請核對出貨單位', tone: 'warning' },
           variants.length && `來源規格：${variants.join('／')}`,
           source.gift_info && `贈品說明：${source.gift_info}`,
         ],
+        quantity: possibleBundle ? bundleQuantityHints(bundleMatches, source.quantity) : [],
         mobile: [!mobile && source.customer_tel && `來源室內電話：${source.customer_tel}`],
         note: [
           source.note && `來源備註：${source.note}`,
@@ -102,7 +130,7 @@
           source.shipping_expected_date && `要求配送日：${source.shipping_expected_date}`,
           source.shipping_expected_time && `要求配送時間：${source.shipping_expected_time}`,
         ],
-        amount: [!formattedAmount && { text: '請依實際訂單核對金額', tone: 'warning' }],
+        amount: [!amount && { text: '請依實際訂單核對金額', tone: 'warning' }],
         date: [source.shipping_request_date && `出貨指示日 ${source.shipping_request_date}`],
       },
     };
@@ -121,6 +149,7 @@
     ],
     requiredValues: ['訂單號碼', '訂單項次'],
     textSourceFields: ['order_sn', 'item_no', 'seller_product_sn', 'product_sale_id', 'customer_phone', 'customer_tel'],
+    dateSourceFields: ['expected_stockin_date'],
     columns: easternColumns,
     mapOrder: mapEasternOrder,
   };

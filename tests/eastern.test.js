@@ -53,10 +53,70 @@ test('Eastern preserves distinct items and identifies fields for manual review',
   assert.equal(gift.hints.order[0], '項次 2');
   assert.equal(product.values.sku, '0000123');
   assert.equal(product.values.mobile, '0900000001');
-  assert.equal(product.values.amount, '1,499.00');
-  assert.ok(product.hints.product.some(hint => hint && hint.tone === 'warning' && hint.text.includes('組合包')));
+  assert.equal(product.values.amount, '1499');
+  assert.equal(product.values.date, '2026/12/21');
+  assert.equal(gift.values.date, '');
+  assert.ok(product.hints.product.some(hint => hint && hint.tone === 'warning' && hint.text === '可能是組合包，請核對出貨單位'));
   assert.ok(gift.hints.product.some(hint => hint && hint.tone === 'error' && hint.text.includes('贈品')));
   assert.equal(gift.values.amount, '');
+});
+
+test('Eastern bundle detection affects hints only', () => {
+  const report = structuredClone(csv.parseCsv(fixture));
+  const productColumn = report[0].indexOf('商品名稱');
+  const productName = report[1][productColumn].replace(' x 3包', '');
+  report[1][productColumn] = productName;
+  const [single] = context.PlatformOrders.orderConverter.convertRows(report, template);
+  assert.ok(!single.hints.product.some(hint => hint?.tone === 'warning'));
+
+  for (const pack of ['x 3包', '× 20入', 'X 24罐']) {
+    const description = `${productName} ${pack}`;
+    report[1][productColumn] = description;
+    const [bundle] = context.PlatformOrders.orderConverter.convertRows(report, template);
+    assert.equal(bundle.values.product, description);
+    assert.equal(bundle.values.quantity, '1');
+    assert.deepEqual(structuredClone(bundle.values), structuredClone({ ...single.values, product: description }));
+    assert.ok(bundle.hints.product.some(hint => hint?.text === '可能是組合包，請核對出貨單位'));
+  }
+});
+
+test('Eastern shows distinct pack and loose-unit counts only for a single clear bundle size', () => {
+  const report = structuredClone(csv.parseCsv(fixture));
+  const product = report[0].indexOf('商品名稱');
+  const quantity = report[0].indexOf('數量');
+  report[1][product] = '測試罐頭 X 24罐';
+  report[1][quantity] = '2';
+  let [order] = context.PlatformOrders.orderConverter.convertRows(report, template);
+  assert.equal(order.values.quantity, '2');
+  assert.deepEqual(structuredClone(order.hints.quantity), [
+    '依原訂購量核對',
+    { text: '整包撿貨', value: '2 組', tone: 'warning' },
+    { text: '拆開撿貨', value: '48 罐', tone: 'warning' },
+  ]);
+  order.values.quantity = '48';
+  assert.equal(exporters.toTsv(template.columns, [order]).split('\t')[6], '48');
+  const exported = XLSX.read(exporters.toXlsx(template, [order]), { type: 'array' });
+  assert.equal(exported.Sheets.東森.G2.v, 48);
+
+  report[1][product] += ' + 罐頭 x 1罐';
+  [order] = context.PlatformOrders.orderConverter.convertRows(report, template);
+  assert.equal(order.values.quantity, '2');
+  assert.equal(order.hints.quantity.length, 0);
+  assert.ok(order.hints.product.some(hint => hint?.text === '可能是組合包，請核對出貨單位'));
+});
+
+test('Eastern takes stock-in dates and only prefills whole order amounts', () => {
+  const report = structuredClone(csv.parseCsv(fixture));
+  const amount = report[0].indexOf('售價');
+  const stockin = report[0].indexOf('預計入庫日');
+  const quantity = report[0].indexOf('數量');
+  report[1][amount] = '1499.25';
+  report[1][stockin] = '20261221';
+  report[2][quantity] = '1';
+  const [product, gift] = context.PlatformOrders.orderConverter.convertRows(report, template);
+  assert.equal(product.values.amount, '');
+  assert.equal(product.values.date, '2026/12/21');
+  assert.equal(gift.values.amount, '0');
 });
 
 test('XLS import finds the shipping sheet and preserves formatted identifiers', () => {
@@ -67,6 +127,8 @@ test('XLS import finds the shipping sheet and preserves formatted identifiers', 
   const sheet = XLSX.utils.aoa_to_sheet([['東森出貨報表'], [], headers, english, ...details]);
   sheet.E5 = { t: 'n', v: 123, z: '0000000' };
   sheet.E6 = { t: 'n', v: 4712345678901, z: '0.00E+00' };
+  const serial = (Date.UTC(2026, 11, 21) - Date.UTC(1899, 11, 30)) / 86400000;
+  sheet.P5 = { t: 'n', v: serial, z: 'mmm d, yyyy' };
   XLSX.utils.book_append_sheet(workbook, sheet, '出貨明細');
 
   const data = XLSX.write(workbook, { bookType: 'biff8', type: 'array' });
@@ -87,9 +149,13 @@ test('TSV and XLSX use all 34 columns and include manual edits', () => {
   rows[0].values.date = '2026/12/18';
   rows[0].values.sku = '0000124';
   rows[0].values.note = '=待核對';
+  rows[0].values.amount = '1,499.00';
   const tsv = exporters.toTsv(template.columns, rows).split('\n').map(row => row.split('\t'));
   assert.ok(tsv.every(row => row.length === 34));
+  assert.equal(tsv[0][6], '1');
   assert.equal(tsv[0][17], "'=待核對");
+  assert.equal(tsv[0][26], '1499');
+  assert.equal(tsv[0][33], '2026/12/18');
 
   const workbook = XLSX.read(exporters.toXlsx(template, rows), { type: 'array', cellNF: true });
   assert.deepEqual(workbook.SheetNames, ['東森']);
@@ -103,9 +169,19 @@ test('TSV and XLSX use all 34 columns and include manual edits', () => {
   assert.equal(sheet.R2.v, '=待核對');
   assert.equal(sheet.R2.f, undefined);
   assert.equal(sheet.G2.t, 'n');
+  assert.equal(sheet.G2.v, 1);
   assert.equal(sheet.AA2.v, 1499);
-  assert.equal(sheet.AA2.z, '#,##0.00');
+  assert.equal(sheet.AA2.z, '0');
   assert.equal(sheet.AF2.v, '000990');
   assert.equal(sheet.AH2.v, '2026/12/18');
   assert.equal(sheet.AH3.v, '');
+});
+
+test('TSV and XLSX reject fractional, negative and non-gift zero order amounts', () => {
+  const rows = convertReport(fixture, template);
+  for (const value of ['1499.25', '-1', '0']) {
+    rows[0].values.amount = value;
+    assert.throws(() => exporters.toTsv(template.columns, rows), /第 1 筆「訂單金額」請填正整數/);
+    assert.throws(() => exporters.toXlsx(template, rows), /第 1 筆「訂單金額」請填正整數/);
+  }
 });

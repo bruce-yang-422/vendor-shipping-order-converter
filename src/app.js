@@ -81,7 +81,14 @@
   async function copyOrders() {
     const template = activeTemplate();
     const data = rows;
-    const text = toTsv(template.columns, data);
+    let text;
+    try {
+      text = toTsv(template.columns, data);
+    } catch (error) {
+      outputStatus.dataset.tone = 'error';
+      outputStatus.textContent = error.message;
+      return;
+    }
     try {
       await navigator.clipboard.writeText(text);
     } catch {

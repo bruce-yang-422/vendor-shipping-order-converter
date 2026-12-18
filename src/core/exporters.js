@@ -6,13 +6,22 @@
   }
 
   function toTsv(columns, rows) {
-    return rows.map(row => columns.map(({ key }) => {
-      return spreadsheetValue(row.values[key] || '').replace(/[\t\r\n]+/g, ' ');
+    return outputRows(columns, rows).map(row => row.map(value => {
+      return spreadsheetValue(value).replace(/[\t\r\n]+/g, ' ');
     }).join('\t')).join('\n');
   }
 
-  function cellValue(column, row) {
-    const text = (row.values[column.key] || '').trim();
+  function outputRows(columns, rows) {
+    return rows.map((row, index) => columns.map(column => {
+      const text = (row.values[column.key] || '').trim();
+      if (!column.normalize) return text;
+      const normalized = column.normalize(text, row);
+      if (normalized === null) throw new Error(`第 ${index + 1} 筆「${column.label}」${column.invalidMessage}`);
+      return normalized;
+    }));
+  }
+
+  function cellValue(column, text) {
     if (!column.numeric || !/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text)) return text;
     const number = Number(text.replaceAll(',', ''));
     return Math.abs(number) <= Number.MAX_SAFE_INTEGER ? number : text;
@@ -25,7 +34,7 @@
     const { columns, targetSheet } = template;
     const worksheet = XLSX.utils.aoa_to_sheet([
       columns.map(column => column.label),
-      ...rows.map(row => columns.map(column => cellValue(column, row))),
+      ...outputRows(columns, rows).map(row => row.map((text, index) => cellValue(columns[index], text))),
     ]);
     for (const [column, { numberFormat }] of columns.entries()) {
       if (!numberFormat) continue;

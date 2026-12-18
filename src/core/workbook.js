@@ -9,7 +9,7 @@
 
     let workbook;
     try {
-      workbook = XLSX.read(buffer, { type: 'array', raw: true, cellFormula: false, cellHTML: false, dateNF: 'yyyy-mm-dd' });
+      workbook = XLSX.read(buffer, { type: 'array', raw: true, cellFormula: false, cellHTML: false, cellNF: true, dateNF: 'yyyy-mm-dd' });
     } catch {
       throw new Error('無法讀取 XLS 報表。請重新下載未加密的訂單出貨報表。');
     }
@@ -27,14 +27,26 @@
       const end = { r: range.e.r, c: range.s.c + preview[header].findLastIndex(value => value.trim()) };
       const rows = XLSX.utils.sheet_to_json(sheet, { ...rowOptions, range: { s: start, e: end } });
       const identifiers = new Set(template.textSourceFields || []);
-      const identifierColumns = rows[0].flatMap((value, column) => identifiers.has(sourceKey(value, template)) ? [column] : []);
+      const dates = new Set(template.dateSourceFields || []);
+      const dateOptions = { date1904: Boolean(workbook.Workbook?.WBProps?.date1904) };
+      const formattedColumns = rows[0].flatMap((value, column) => {
+        const key = sourceKey(value, template);
+        if (dates.has(key)) return [{ column, isDate: true }];
+        return identifiers.has(key) ? [{ column, isDate: false }] : [];
+      });
       for (let row = 1; row < rows.length; row++) {
-        for (const column of identifierColumns) {
-          // Keep Excel's leading-zero format, but expand scientific notation from the stored integer.
-          if (!/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(rows[row][column])) continue;
+        for (const { column, isDate } of formattedColumns) {
+          if (!isDate && !/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(rows[row][column])) continue;
           const address = XLSX.utils.encode_cell({ r: start.r + row, c: start.c + column });
           const cell = sheet[address];
-          if (cell?.t === 'n' && Number.isSafeInteger(cell.v)) rows[row][column] = String(cell.v);
+          if (cell?.t !== 'n') continue;
+          if (isDate) {
+            const date = cell.z && XLSX.SSF.is_date(cell.z) && XLSX.SSF.parse_date_code(cell.v, dateOptions);
+            if (date) rows[row][column] = `${date.y}/${date.m}/${date.d}`;
+          } else if (Number.isSafeInteger(cell.v)) {
+            // Expand scientific notation without changing Excel's leading-zero formats.
+            rows[row][column] = String(cell.v);
+          }
         }
       }
 
