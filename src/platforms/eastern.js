@@ -13,37 +13,37 @@
   };
 
   const easternColumns = [
-    { key: 'carrier', label: '', display: '物流', editable: true, compact: true, headerTone: 'success' },
+    { key: 'carrier', label: '', display: '物流', compact: true, headerTone: 'success' },
     { key: 'order', label: '訂單編號', compact: true, headerTone: 'primary' },
-    { key: 'sku', label: '出貨商品編號', editable: true, compact: true, headerTone: 'primary' },
-    { key: 'color', label: '顏色', editable: true, headerTone: 'primary' },
-    { key: 'style', label: '款式', editable: true, headerTone: 'primary' },
-    { key: 'product', label: '商品名稱', editable: true, compact: true, size: 'product', headerTone: 'primary' },
+    { key: 'sku', label: '出貨商品編號', lockable: true, compact: true, headerTone: 'primary' },
+    { key: 'color', label: '顏色', headerTone: 'primary' },
+    { key: 'style', label: '款式', headerTone: 'primary' },
+    { key: 'product', label: '商品名稱', lockable: true, compact: true, size: 'product', headerTone: 'primary' },
     { key: 'quantity', label: '數量', editable: true, compact: true, size: 'narrow', headerTone: 'primary', numeric: true },
     { key: 'price', label: '單價', compact: true, size: 'narrow', numeric: true },
-    { key: 'name', label: '提貨人姓名', editable: true, compact: true, headerTone: 'success' },
-    { key: 'postalCode', label: '提貨人郵遞區號', editable: true, headerTone: 'success' },
-    { key: 'address', label: '提貨人地址', editable: true, compact: true, size: 'address', headerTone: 'success' },
-    { key: 'dayPhone', label: '提貨人日間電話', editable: true, headerTone: 'success' },
-    { key: 'nightPhone', label: '提貨人夜間電話', editable: true, headerTone: 'success' },
-    { key: 'mobile', label: '提貨人行動電話', editable: true, compact: true, headerTone: 'success' },
+    { key: 'name', label: '提貨人姓名', lockable: true, compact: true, headerTone: 'success' },
+    { key: 'postalCode', label: '提貨人郵遞區號', headerTone: 'success' },
+    { key: 'address', label: '提貨人地址', lockable: true, compact: true, size: 'address', headerTone: 'success' },
+    { key: 'dayPhone', label: '提貨人日間電話', headerTone: 'success' },
+    { key: 'nightPhone', label: '提貨人夜間電話', headerTone: 'success' },
+    { key: 'mobile', label: '提貨人行動電話', lockable: true, compact: true, headerTone: 'success' },
     { key: 'platformName', label: '出貨客戶(平台)名稱' },
     { key: 'platformUrl', label: '出貨客戶(平台)網址' },
     { key: 'platformPhone', label: '出貨客戶(平台)客服電話' },
     { key: 'note', label: '備註', editable: true, compact: true, size: 'address' },
-    { key: 'collectionMethod', label: '付款方式', editable: true },
-    { key: 'collectionAmount', label: '代收總金額', editable: true, numeric: true },
-    { key: 'deliveryDate', label: '送達日', editable: true, headerTone: 'success' },
-    { key: 'deliverySlot', label: '1:早,2:午,3:晚', editable: true, headerTone: 'success' },
+    { key: 'collectionMethod', label: '付款方式' },
+    { key: 'collectionAmount', label: '代收總金額', numeric: true },
+    { key: 'deliveryDate', label: '送達日', headerTone: 'success' },
+    { key: 'deliverySlot', label: '1:早,2:午,3:晚', headerTone: 'success' },
     { key: 'packages', label: '件數', editable: true, compact: true, size: 'narrow', headerTone: 'success', numeric: true },
-    { key: 'accountSuffix', label: '末五碼', editable: true },
+    { key: 'accountSuffix', label: '末五碼' },
     { key: 'payment', label: '付款方式' },
     { key: 'invoice', label: '發票編號' },
     {
-      key: 'amount', label: '訂單金額', editable: true, compact: true, numeric: true, numberFormat: '0',
+      key: 'amount', label: '訂單金額', lockable: true, compact: true, numeric: true, numberFormat: '0',
       normalize: normalizeAmount, invalidMessage: '請填正整數，零元贈品可填 0。',
     },
-    { key: 'settlement', label: '對帳金額', compact: true, numeric: true },
+    { key: 'settlement', label: '對帳金額', lockable: true, compact: true, numeric: true },
     { key: 'cost', label: '成本', numeric: true },
     { key: 'profit', label: '利潤', numeric: true },
     { key: 'extraFreight', label: '額外運費', numeric: true },
@@ -59,7 +59,7 @@
     return Number.isSafeInteger(amount) && (amount > 0 || isGift) ? String(amount) : null;
   }
 
-  function formatStockinDate(value = '') {
+  function formatOrderDate(value = '') {
     const date = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[ T]\d{1,2}:)/.exec(value)
       || /^(\d{4})(\d{2})(\d{2})$/.exec(value);
     if (!date) return value;
@@ -97,6 +97,8 @@
     const mobile = /^9\d{8}$/.test(source.customer_phone) ? `0${source.customer_phone}` : source.customer_phone;
     const isGift = Boolean(source.gift_info || source.order_type?.includes('贈品'));
     const amount = Number(source.quantity) === 1 ? normalizeAmount(source.unit_price, { isGift }) ?? '' : '';
+    const orderDate = formatOrderDate(source.expected_stockin_date || source.shipping_request_date);
+    const dateSource = source.expected_stockin_date ? '預計入庫日' : '出貨指示日';
     const bundleMatches = [...source.product_name_platform.matchAll(
       /[x×*]\s*(?<count>\d+)\s*(?<unit>包|入|瓶|罐|盒|袋|組)(?:\s*[/／]\s*(?<container>盒|箱|袋|包|瓶|罐|組)(?:\s*[（(]\s*(?<groupCount>\d+)\s*\k<container>\s*組\s*[）)])?)?/gi,
     )];
@@ -128,7 +130,7 @@
         amount,
         settlement: source.cost_to_platform,
         saleId: source.product_sale_id,
-        date: formatStockinDate(source.expected_stockin_date),
+        date: orderDate,
       },
       hints: {
         order: [`項次 ${source.item_no}`],
@@ -147,7 +149,7 @@
           source.shipping_expected_time && `要求配送時間：${source.shipping_expected_time}`,
         ],
         amount: [!amount && { text: '請依實際訂單核對金額', tone: 'warning' }],
-        date: [source.shipping_request_date && `出貨指示日 ${source.shipping_request_date}`],
+        date: [orderDate && `${dateSource} ${orderDate}`],
       },
     };
   }
@@ -165,7 +167,7 @@
     ],
     requiredValues: ['訂單號碼', '訂單項次'],
     textSourceFields: ['order_sn', 'item_no', 'seller_product_sn', 'product_sale_id', 'customer_phone', 'customer_tel'],
-    dateSourceFields: ['expected_stockin_date'],
+    dateSourceFields: ['expected_stockin_date', 'shipping_request_date'],
     columns: easternColumns,
     mapOrder: mapEasternOrder,
   };

@@ -25,6 +25,15 @@ const expectedHeaders = [
   '訂單金額', '對帳金額', '成本', '利潤', '額外運費', '對帳用品編號', '', '訂單日期',
 ];
 
+test('Eastern identifies the default and unlockable preview fields', () => {
+  assert.deepEqual(Array.from(template.columns.filter(column => column.editable), column => column.key), [
+    'quantity', 'note', 'packages', 'date',
+  ]);
+  assert.deepEqual(Array.from(template.columns.filter(column => column.lockable), column => column.key), [
+    'sku', 'product', 'name', 'address', 'mobile', 'amount', 'settlement',
+  ]);
+});
+
 test('CSV preserves quoted commas, escaped quotes, line breaks and leading zeros', () => {
   const input = '\uFEFF編號,品名\r\n0003,"名稱,含""引號""\r\n下一行"\r\n';
   assert.deepEqual(structuredClone(csv.parseCsv(input)), [
@@ -55,7 +64,9 @@ test('Eastern preserves distinct items and identifies fields for manual review',
   assert.equal(product.values.mobile, '0900000001');
   assert.equal(product.values.amount, '1499');
   assert.equal(product.values.date, '2026/12/21');
-  assert.equal(gift.values.date, '');
+  assert.equal(product.hints.date[0], '預計入庫日 2026/12/21');
+  assert.equal(gift.values.date, '2026/12/18');
+  assert.equal(gift.hints.date[0], '出貨指示日 2026/12/18');
   assert.ok(product.hints.product.some(hint => hint && hint.tone === 'warning' && hint.text === '可能是組合包，請核對出貨單位'));
   assert.ok(gift.hints.product.some(hint => hint && hint.tone === 'error' && hint.text.includes('贈品')));
   assert.equal(gift.values.amount, '');
@@ -158,14 +169,18 @@ test('Eastern takes stock-in dates and only prefills whole order amounts', () =>
   const report = structuredClone(csv.parseCsv(fixture));
   const amount = report[0].indexOf('售價');
   const stockin = report[0].indexOf('預計入庫日');
+  const shipping = report[0].indexOf('出貨指示日');
   const quantity = report[0].indexOf('數量');
   report[1][amount] = '1499.25';
   report[1][stockin] = '20261221';
   report[2][quantity] = '1';
+  report[2][shipping] = '';
   const [product, gift] = context.PlatformOrders.orderConverter.convertRows(report, template);
   assert.equal(product.values.amount, '');
   assert.equal(product.values.date, '2026/12/21');
   assert.equal(gift.values.amount, '0');
+  assert.equal(gift.values.date, '');
+  assert.ok(!gift.hints.date.some(Boolean));
 });
 
 test('XLS import finds the shipping sheet and preserves formatted identifiers', () => {
@@ -178,6 +193,7 @@ test('XLS import finds the shipping sheet and preserves formatted identifiers', 
   sheet.E6 = { t: 'n', v: 4712345678901, z: '0.00E+00' };
   const serial = (Date.UTC(2026, 11, 21) - Date.UTC(1899, 11, 30)) / 86400000;
   sheet.P5 = { t: 'n', v: serial, z: 'mmm d, yyyy' };
+  sheet.N6 = { t: 'n', v: serial - 3, z: 'mmm d, yyyy' };
   XLSX.utils.book_append_sheet(workbook, sheet, '出貨明細');
 
   const data = XLSX.write(workbook, { bookType: 'biff8', type: 'array' });
@@ -223,7 +239,7 @@ test('TSV and XLSX use all 34 columns and include manual edits', () => {
   assert.equal(sheet.AA2.z, '0');
   assert.equal(sheet.AF2.v, '000990');
   assert.equal(sheet.AH2.v, '2026/12/18');
-  assert.equal(sheet.AH3.v, '');
+  assert.equal(sheet.AH3.v, '2026/12/18');
 });
 
 test('TSV and XLSX reject fractional, negative and non-gift zero order amounts', () => {

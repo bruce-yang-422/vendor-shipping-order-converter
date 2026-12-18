@@ -225,7 +225,9 @@ button[aria-pressed="true"]:not(:disabled) { color: var(--primary-ink); backgrou
 }
 #summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; margin-top: 4px; }
 .preview-controls, .preview-size { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.preview-size svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.preview-size svg, .edit-lock svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.edit-lock[data-unlocked] { color: var(--primary-ink); background: var(--primary-bg); border-color: var(--primary); }
+.edit-lock[data-unlocked] .edit-locked-icon, .edit-lock:not([data-unlocked]) .edit-unlocked-icon { display: none; }
 .preview-card[data-wide] { width: calc(100% - clamp(12px, 2.5vw, 40px)); }
 .preview-card[data-wide] table, .preview-card[data-fill] table { width: 100%; }
 .preview-fill { overflow: hidden; scrollbar-gutter: auto; }

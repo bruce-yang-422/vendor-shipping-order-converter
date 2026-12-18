@@ -17,6 +17,8 @@
     const summary = element('summary');
     const summaryCounts = element('summary-counts');
     const dateStatus = element('date-status');
+    const editLock = element('edit-lock');
+    const editLockLabel = element('edit-lock-label');
     const compactButton = element('compact-view');
     const fullButton = element('full-view');
     const wideButton = element('wide-view');
@@ -28,6 +30,7 @@
     let template;
     let rows = [];
     let fullView = false;
+    let editingUnlocked = false;
     let scrollBeforeFill = 0;
 
     function setWide(wide) {
@@ -76,6 +79,13 @@
       dateStatus.dataset.tone = emptyDates ? 'warning' : 'success';
     }
 
+    editLock.addEventListener('click', () => {
+      editingUnlocked = !editingUnlocked;
+      const { scrollLeft, scrollTop } = tableWrap;
+      renderTable();
+      tableWrap.scrollTo(scrollLeft, scrollTop);
+    });
+
     function renderTable() {
       const columns = template.columns.filter(column => fullView || column.compact);
       const headings = document.createElement('tr');
@@ -111,6 +121,9 @@
       table.replaceChildren(tableHead, bodies);
       tableWrap.hidden = !rows.length;
       empty.hidden = Boolean(rows.length);
+      editLock.disabled = !rows.length;
+      editLock.toggleAttribute('data-unlocked', editingUnlocked);
+      editLockLabel.textContent = editingUnlocked ? '重新上鎖' : '解鎖編輯';
       compactButton.disabled = fullButton.disabled = !rows.length;
       updateSummary();
     }
@@ -123,7 +136,7 @@
         cell.className = column.size || '';
         cell.classList.toggle('numeric', Boolean(column.numeric));
         const value = row.values[column.key] || '';
-        if (column.editable) {
+        if (column.editable || (column.lockable && editingUnlocked)) {
           const multiline = column.size === 'product' || column.size === 'address';
           const input = document.createElement(multiline ? 'textarea' : 'input');
           input.value = value;
@@ -203,6 +216,7 @@
 
     return {
       render(nextTemplate, nextRows) {
+        if (template !== nextTemplate || rows !== nextRows) editingUnlocked = false;
         template = nextTemplate;
         rows = nextRows;
         renderTable();
