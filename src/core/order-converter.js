@@ -42,7 +42,7 @@
       if (missingValues.length) {
         throw new Error(`${source} 第 ${index + rowOffset + 1} 列缺少 ${missingValues.join('、')}。`);
       }
-      data.push(template.mapOrder(values));
+      data.push(template.mapOrder(values, { source, rowNumber: index + rowOffset + 1 }));
     }
 
     if (!data.length) throw new Error('報表中沒有訂單明細。');

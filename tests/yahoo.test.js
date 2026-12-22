@@ -1,0 +1,187 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const XLSX = require('../assets/vendor/sheetjs-0.20.3/xlsx.full.min.js');
+
+const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const context = vm.createContext({ TextDecoder, XLSX });
+for (const [, file] of read('index.html').matchAll(/<script defer src="(src\/(?:core|platforms)\/[^\"]+)"/g)) {
+  vm.runInContext(read(file), context, { filename: file });
+}
+
+const { convertReport, convertWorkbook, exporters, platforms, yahooPrices } = context.PlatformOrders;
+const template = platforms.get('yahoo');
+const headers = [
+  '活動序號', '訂單編號', '供應商料號', '最晚出貨日', '商品屬性', '商品名稱', '數量', '成本小計',
+  '收件人姓名', '收件人郵遞區號', '收件人地址', '收件人電話(日)', '收件人電話(夜)', '收件人行動電話',
+  '轉單日', '應出貨日', '商品編號', '購物車備註', '合併序號', '代收總金額', '送達日', '1:早,2:午,3:晚', '件數',
+];
+const expectedHeaders = [
+  '', '訂單編號', '出貨商品編號', '平台代碼', '平台商品編號', '商品名稱', '數量', '單價', '提貨人姓名',
+  '提貨人郵遞區號', '提貨人地址', '提貨人日間電話', '提貨人夜間電話', '提貨人行動電話', '出貨客戶(平台)名稱',
+  '出貨客戶(平台)網址', '出貨客戶(平台)客服電話', '備註', '付款方式', '代收總金額', '送達日', '1:早,2:午,3:晚',
+  '件數', '末五碼', '付款方式', '發票編號', '訂單金額', '對帳金額', '成本', '利潤', '額外運費', '抽%', '', '訂單日期',
+];
+const productRow = [
+  '活動001', 'RM0000000000001', '0000123456789', '2026/12/23 23:59', '規格甲', '測試商品', '2', '1,600',
+  '測試使用者', '012', '測試地址', '02-00000000#001', '03-0000000', '0900-000001',
+  '2026/12/21 9:05', '2026/12/22 23:59', '00123456', '放管理室', '001', '150', '2026/12/24', '2', '',
+];
+const giftRow = [
+  '2', 'RM0000000000002', '0000123456790', '2026/12/23 23:59', '', '【好禮贈】測試商品', '2', '0',
+  ...productRow.slice(8, 14), '0', '2026/12/21 09:05', '規格乙', '活動002', '未結案', '0', '00123457',
+  '【好禮贈】測試商品', '2',
+];
+const toCsv = records => records.map(row => row.map(cell => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\n');
+
+test('Yahoo maps standard and alternate rows without changing their order', () => {
+  const rows = convertReport(toCsv([headers, productRow, headers.map(() => ''), giftRow]), template);
+  const [product, gift] = rows;
+  assert.equal(rows.length, 2);
+  assert.equal(product.values.order, 'RM0000000000001');
+  assert.deepEqual(structuredClone(product.values), {
+    order: 'RM0000000000001', sku: '0000123456789', productId: '00123456', product: '測試商品', quantity: '2',
+    price: '', name: '測試使用者', postalCode: '012', address: '測試地址', dayPhone: '02-00000000#001',
+    nightPhone: '03-0000000', mobile: '0900-000001', platformName: 'Yahoo購物中心', platformUrl: 'https://tw.buy.yahoo.com/',
+    platformPhone: '(02)7723-8587', note: '配送前請先電聯，謝謝！', collectionAmount: '150', deliveryDate: '2026/12/24',
+    deliverySlot: '2', packages: '1', payment: 'Yahoo購物中心', invoice: '免開', amount: '', settlement: '1600', cost: '800', date: '2026/12/21',
+  });
+  assert.ok(product.hints.note.includes('購物車備註：放管理室'));
+  assert.ok(product.hints.amount.some(Boolean));
+  assert.equal(gift.values.order, 'RM0000000000002');
+  assert.equal(gift.values.productId, '00123457');
+  assert.equal(gift.values.date, '2026/12/21');
+  assert.equal(gift.values.collectionAmount, '');
+  assert.equal(gift.values.deliveryDate, '');
+  assert.equal(gift.values.deliverySlot, '');
+  assert.equal(gift.values.packages, '2');
+  assert.equal(gift.values.price, '0');
+  assert.equal(gift.values.amount, '0');
+  assert.ok(gift.hints.date.some(hint => hint?.tone === 'warning'));
+  assert.ok(gift.hints.product.includes('來源規格：規格乙'));
+  assert.ok(gift.hints.product.includes('活動序號：活動002'));
+});
+
+test('Yahoo uses header names and reports an unrecognized row layout with its row number', () => {
+  const reordered = [headers, productRow, giftRow].map(row => row.slice().reverse());
+  assert.deepEqual(convertReport(toCsv(reordered), template), convertReport(toCsv([headers, productRow, giftRow]), template));
+  const malformed = giftRow.slice();
+  malformed[20] = '非商品編號';
+  assert.throws(() => convertReport(toCsv([headers, productRow, malformed]), template), /第 3 列的轉單日或欄位排列有誤/);
+  const invalidDate = productRow.slice();
+  invalidDate[20] = '2026/02/30';
+  invalidDate[21] = '4';
+  const [details] = convertReport(toCsv([headers, invalidDate]), template);
+  assert.equal(details.values.deliveryDate, '');
+  assert.equal(details.values.deliverySlot, '');
+  assert.equal(details.hints.note.filter(hint => hint?.tone === 'warning').length, 2);
+});
+
+test('Yahoo third-party shipping reports can omit the four delivery columns', () => {
+  const rows = convertReport(toCsv([headers.slice(0, 19), productRow.slice(0, 19)]), template);
+  const [details] = rows;
+  assert.equal(details.values.date, '2026/12/21');
+  const output = exporters.toTsv(template.columns, rows).split('\t');
+  assert.equal(output.length, 34);
+  assert.deepEqual(output.slice(19, 23), ['', '', '', '1']);
+  assert.equal(output[27], '1600');
+});
+
+test('Yahoo catalog matches text identifiers and keeps all distinct prices for conflicts', () => {
+  const workbook = XLSX.utils.book_new();
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ['上架清單'], ['配件售價', '廠商料號', '賣場售價'],
+    [1234.5, 123456789, 1000], ['1,234.50', '0000123456789', '1'],
+    ['499', '222', '1'], ['599', '222', '1'], ['999', giftRow[2], '1'], ['20', '', '1'],
+  ]);
+  sheet.A3.z = '"NT$"#,##0.00';
+  sheet.B3.z = '0000000000000';
+  XLSX.utils.book_append_sheet(workbook, sheet, '清單');
+  const catalog = yahooPrices.readCatalog(XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }), '上架清單.xlsx');
+  assert.deepEqual(Array.from(catalog.entries.get(productRow[2]).prices), ['1234.5']);
+  assert.deepEqual(Array.from(catalog.entries.get('222').prices), ['499', '599']);
+  assert.equal(catalog.conflicts, 1);
+  assert.equal(catalog.skipped, 1);
+
+  const alternateSku = sku => productRow.map((value, column) => column === 2 ? sku : value);
+  const rows = convertReport(toCsv([headers, productRow, alternateSku('222'), alternateSku('missing'), giftRow]), template);
+  yahooPrices.applyCatalog(rows, catalog);
+  assert.deepEqual(Array.from(rows, row => row.values.price), ['1234.5', '', '', '0']);
+  assert.match(rows[1].hints.price[0].text, /499、599/);
+  assert.match(rows[2].hints.price[0].text, /找不到/);
+  assert.deepEqual(Array.from(rows, row => row.values.amount), ['', '', '', '0']);
+  assert.equal(rows[0].values.settlement, '1600');
+
+  rows[0].values.price = '1350';
+  rows[0].priceEdited = true;
+  const replacement = { entries: new Map([[productRow[2], ['1200']], ['222', ['499']]]) };
+  yahooPrices.applyCatalog(rows, replacement);
+  assert.deepEqual(Array.from(rows, row => row.values.price), ['1350', '499', '', '0']);
+  yahooPrices.applyCatalog(rows);
+  assert.deepEqual(Array.from(rows, row => row.values.price), ['1350', '', '', '0']);
+});
+
+test('Yahoo order product IDs select the catalog price when the supplier SKU also matches', () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+    ['賣場編號', '商品序號', '供應商料號', '配件售價', '商品成本'],
+    ['100001', '00123456', productRow[2], 450, 800],
+    ['100002', '00543210', productRow[2], 499, 850],
+    ['100003', '00123456', 'other-sku', 520, 350],
+    ['100004', '00900000', 'only-one-price', 600, 800],
+    ['100005', '00400000', 'price-conflict', 700, 800],
+    ['100006', '00400000', 'price-conflict', 750, 810],
+    ['100007', '00123457', giftRow[2], 0, 55],
+  ]), '上架清單');
+  const catalog = yahooPrices.readCatalog(XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }), '上架清單.xlsx');
+  assert.equal(catalog.productConflicts, 1);
+  assert.equal(catalog.productCostConflicts, 1);
+  assert.deepEqual(structuredClone(catalog.productEntries.get(JSON.stringify(['00543210', productRow[2]]))), {
+    prices: ['499'], costs: ['850'],
+  });
+  const item = (id, sku) => productRow.map((value, column) => column === 16 ? id : column === 2 ? sku : value);
+  const rows = convertReport(toCsv([
+    headers, productRow, item('00543210', productRow[2]), item('00123456', 'only-one-price'),
+    item('', 'only-one-price'), item('00400000', 'price-conflict'), giftRow,
+  ]), template);
+  yahooPrices.applyCatalog(rows, catalog);
+  assert.deepEqual(Array.from(rows, row => row.values.price), ['450', '499', '', '600', '', '0']);
+  assert.match(rows[2].hints.price[0].text, /找不到商品序號與料號皆相符/);
+  assert.match(rows[4].hints.price[0].text, /700、750/);
+  assert.deepEqual(Array.from(rows, row => row.values.cost), ['800', '800', '800', '800', '800', '0']);
+  assert.deepEqual(Array.from(rows[0].hints.cost.filter(Boolean)), []);
+  assert.match(rows[1].hints.cost.find(Boolean).text, /850/);
+  assert.match(rows[4].hints.cost.find(Boolean).text, /800、810/);
+  assert.match(rows[5].hints.cost.find(Boolean).text, /55/);
+});
+
+test('Yahoo XLS and XLSX imports and paste exports keep the 34 target columns and edited amounts', () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([headers, productRow, giftRow]), '原訂單');
+  const rows = convertWorkbook(XLSX.write(workbook, { bookType: 'biff8', type: 'array' }), template);
+  const xlsxRows = convertWorkbook(XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }), template, 'XLSX');
+  assert.deepEqual(xlsxRows, rows);
+  rows[0].values.price = '1,025.25';
+  rows[0].values.amount = '2,050.50';
+  const tsv = exporters.toTsv(template.columns, rows).split('\n').map(line => line.split('\t'));
+  assert.ok(tsv.every(row => row.length === 34));
+  assert.deepEqual(tsv[0].slice(0, 8), ['', 'RM0000000000001', '0000123456789', '', '00123456', '測試商品', '2', '1025.25']);
+  assert.deepEqual(tsv[0].slice(24), ['Yahoo購物中心', '免開', '2050.50', '1600', '800', '', '', '', '', '2026/12/21']);
+
+  const exported = XLSX.read(exporters.toXlsx(template, rows), { type: 'array' });
+  assert.deepEqual(exported.SheetNames, ['雅虎']);
+  const sheet = exported.Sheets.雅虎;
+  assert.equal(sheet['!ref'], 'A1:AH3');
+  assert.deepEqual(XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' })[0], expectedHeaders);
+  for (const cell of ['B2', 'C2', 'E2', 'J2', 'L2', 'M2', 'N2']) assert.equal(sheet[cell].t, 's');
+  assert.equal(sheet.C2.v, '0000123456789');
+  assert.equal(sheet.E3.v, '00123457');
+  assert.equal(sheet.J2.v, '012');
+  assert.equal(sheet.H2.v, 1025.25);
+  assert.equal(sheet.AA2.v, 2050.5);
+  assert.equal(sheet.AB2.v, 1600);
+  assert.equal(sheet.AC2.v, 800);
+  assert.equal(sheet.AA3.v, 0);
+});

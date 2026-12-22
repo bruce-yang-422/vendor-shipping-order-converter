@@ -224,7 +224,7 @@
       if (row === undefined) return;
       rows[row].values[key] = event.target.value.trim();
       if (key === 'date') updateSummary();
-      onEdit();
+      onEdit(rows[row], key);
     });
 
     table.addEventListener('change', event => {

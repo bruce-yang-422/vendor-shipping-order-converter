@@ -170,6 +170,8 @@ button[aria-pressed="true"]:not(:disabled) { color: var(--primary-ink); backgrou
   background: color-mix(in srgb, var(--primary-bg) 54%, var(--surface));
 }
 .drop-zone.dragover { border-color: var(--primary); background: var(--primary-bg); }
+.catalog-panel { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; }
+.catalog-panel .actions { flex-wrap: wrap; }
 .drop-zone p { font-weight: 650; }
 .drop-zone .muted { font-size: 12px; }
 .drop-zone:has(input:focus-visible) .upload { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -289,6 +291,7 @@ td:has(.hint[data-tone="error"]) { background: color-mix(in srgb, var(--error-bg
   .import-fields { grid-template-columns: minmax(0, 1fr); }
   .field { grid-template-columns: max-content minmax(0, 150px); align-items: center; gap: 8px; }
   .drop-zone { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 8px; }
+  .catalog-panel { grid-template-columns: minmax(0, 1fr); }
   .drop-icon { display: none; }
   .table-search { width: min(172px, 53%); }
   .preview-card :is(th, td).product { min-width: 250px; }
