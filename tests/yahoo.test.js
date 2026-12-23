@@ -41,6 +41,7 @@ test('Yahoo maps standard and alternate rows without changing their order', () =
   const [product, gift] = rows;
   assert.equal(rows.length, 2);
   assert.equal(product.values.order, 'RM0000000000001');
+  assert.equal(product.groupKey, '001');
   assert.deepEqual(structuredClone(product.values), {
     order: 'RM0000000000001', sku: '0000123456789', productId: '00123456', product: '測試商品', quantity: '2',
     price: '', name: '測試使用者', postalCode: '012', address: '測試地址', dayPhone: '02-00000000#001',
@@ -50,6 +51,7 @@ test('Yahoo maps standard and alternate rows without changing their order', () =
   });
   assert.ok(product.hints.note.includes('購物車備註：放管理室'));
   assert.equal(gift.values.order, 'RM0000000000002');
+  assert.equal(gift.groupKey, '');
   assert.equal(gift.values.productId, '00123457');
   assert.equal(gift.values.date, '2026/12/21');
   assert.equal(gift.values.collectionAmount, '');

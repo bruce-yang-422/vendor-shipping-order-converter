@@ -130,13 +130,14 @@
 
       const groups = new Map();
       for (const [index, row] of rows.entries()) {
-        const order = row.values.order || index;
-        if (!groups.has(order)) groups.set(order, []);
-        groups.get(order).push(index);
+        const order = row.values.order;
+        const key = row.groupKey ? `group:${row.groupKey}` : order ? `order:${order}` : index;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(index);
       }
       const bodies = document.createDocumentFragment();
       const query = search.value.trim().toLowerCase();
-      visibleOrders = 0;
+      const matchedOrders = new Set();
       for (const group of groups.values()) {
         if (query && !group.some(index => {
           const { order, sku, product } = rows[index].values;
@@ -147,10 +148,11 @@
         body.className = 'order-group';
         for (const [position, index] of group.entries()) {
           body.append(renderOrderRow(columns, index, position === 0 ? group.length : 0));
+          matchedOrders.add(rows[index].values.order || index);
         }
         bodies.append(body);
-        visibleOrders++;
       }
+      visibleOrders = matchedOrders.size;
       table.replaceChildren(tableHead, bodies);
       tableWrap.hidden = !visibleOrders;
       updateTableScroll();

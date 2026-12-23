@@ -128,6 +128,7 @@
     const date = formatDate(source.transfer_date);
 
     return {
+      groupKey: source.merge_no,
       isZeroPriceGift: Boolean(giftAmount),
       values: {
         order: source.order_sn,
