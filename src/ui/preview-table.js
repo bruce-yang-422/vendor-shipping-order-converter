@@ -128,10 +128,13 @@
       }
       tableHead.replaceChildren(headings);
 
-      const groups = new Map();
-      for (const [index, row] of rows.entries()) {
+      const defaultKeys = rows.map((row, index) => {
         const order = row.values.order;
-        const key = row.groupKey ? `group:${row.groupKey}` : order ? `order:${order}` : index;
+        return row.groupKey ? `group:${row.groupKey}` : order ? `order:${order}` : index;
+      });
+      const keys = template.groupPreviewKeys?.(rows, defaultKeys) ?? defaultKeys;
+      const groups = new Map();
+      for (const [index, key] of keys.entries()) {
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(index);
       }

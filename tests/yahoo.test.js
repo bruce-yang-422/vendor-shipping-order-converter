@@ -79,6 +79,32 @@ test('Yahoo uses header names and reports an unrecognized row layout with its ro
   assert.equal(details.hints.note.filter(hint => hint?.tone === 'warning').length, 2);
 });
 
+test('Yahoo preview groups consecutive order numbers for the same recipient and address', () => {
+  const withOrder = (row, order, edits = {}) => row.map((value, index) => index === 1 ? order : edits[index] ?? value);
+  const rows = convertReport(toCsv([
+    headers,
+    withOrder(productRow, 'RM2612210001336', { 18: '' }),
+    withOrder(giftRow, 'RM2612210001337'),
+    withOrder(productRow, 'RM2612210001338', { 8: '另一位提貨人', 18: '' }),
+    withOrder(productRow, 'RM2612210001339', { 18: '' }),
+    withOrder(productRow, 'RM2612210001340', { 10: '另一個地址', 18: '' }),
+    withOrder(productRow, 'RM2612220001340', { 18: '' }),
+    withOrder(productRow, 'RM2612210001335', { 18: '' }),
+    withOrder(productRow, 'RM2612210001341', { 8: '', 18: '' }),
+    withOrder(productRow, 'RM2612210001342', { 8: '', 18: '' }),
+    withOrder(productRow, 'RM2612210001350'),
+    withOrder(productRow, 'RM2612210001352'),
+  ]), template);
+  const keys = rows.map(row => row.groupKey ? `group:${row.groupKey}` : `order:${row.values.order}`);
+  const grouped = template.groupPreviewKeys(rows, keys);
+  assert.equal(grouped[0], grouped[1]);
+  assert.equal(grouped[0], grouped[6]);
+  assert.equal(grouped[9], grouped[10]);
+  assert.equal(new Set(grouped).size, 8);
+  assert.deepEqual(exporters.toTsv(template.columns, rows).split('\n').map(row => row.split('\t')[1]),
+    Array.from(rows, row => row.values.order));
+});
+
 test('Yahoo third-party shipping reports can omit the four delivery columns', () => {
   const rows = convertReport(toCsv([headers.slice(0, 19), productRow.slice(0, 19)]), template);
   const [details] = rows;

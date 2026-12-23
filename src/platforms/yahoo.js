@@ -182,6 +182,39 @@
     };
   }
 
+  function groupPreviewKeys(rows, keys) {
+    const series = new Map();
+    const linked = new Map();
+    function root(key) {
+      while (linked.has(key)) {
+        const parent = linked.get(key);
+        if (linked.has(parent)) linked.set(key, linked.get(parent));
+        key = parent;
+      }
+      return key;
+    }
+
+    for (const [index, { values }] of rows.entries()) {
+      const { order, name, address } = values;
+      const serial = /^(RM\d{6})(\d{7})$/.exec(order);
+      const recipient = [name?.trim(), address?.trim()];
+      if (!serial || !recipient.every(Boolean)) continue;
+      const seriesKey = JSON.stringify([serial[1], ...recipient]);
+      if (!series.has(seriesKey)) series.set(seriesKey, new Map());
+      const orders = series.get(seriesKey);
+      const number = Number(serial[2]);
+      const key = keys[index];
+      for (const adjacent of [number - 1, number, number + 1]) {
+        if (!orders.has(adjacent)) continue;
+        const current = root(key);
+        const neighbor = root(orders.get(adjacent));
+        if (current !== neighbor) linked.set(current, neighbor);
+      }
+      orders.set(number, key);
+    }
+    return keys.map(root);
+  }
+
   const template = {
     id: 'yahoo',
     name: 'Yahoo購物中心',
@@ -198,6 +231,7 @@
     dateSourceFields: ['shipping_deadline', 'transfer_date', 'shipping_due_date', 'delivery_date'],
     columns,
     mapOrder,
+    groupPreviewKeys,
   };
 
   globalThis.PlatformOrders.platforms.set(template.id, template);
