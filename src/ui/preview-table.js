@@ -177,11 +177,12 @@
       for (const column of columns) {
         const cell = document.createElement('td');
         cell.setAttribute('role', 'cell');
+        cell.dataset.column = column.key;
         cell.dataset.label = column.display || column.label || '空白';
         cell.className = column.size || '';
         cell.classList.toggle('numeric', Boolean(column.numeric));
         const value = row.values[column.copyFrom ?? column.key] || '';
-        if (column.editable || (column.lockable && editingUnlocked)) {
+        if (column.editable || column.editableWhen?.(row) || (column.lockable && editingUnlocked)) {
           const multiline = column.size === 'product' || column.size === 'address';
           const input = document.createElement(multiline ? 'textarea' : 'input');
           input.value = value;

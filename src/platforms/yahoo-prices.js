@@ -73,6 +73,10 @@
     return values.length > 5 ? `${amounts}等 ${values.length} 種` : amounts;
   }
 
+  function isZeroCostGift({ values: { product, cost } }) {
+    return cost === '0' && /【贈】|【好禮贈】/.test(product);
+  }
+
   function applyCatalog(rows, catalog) {
     for (const row of rows) {
       const { sku, productId, cost } = row.values;
@@ -81,7 +85,7 @@
       // Older IndexedDB entries contain only the list of prices.
       const prices = Array.isArray(amounts) ? amounts : amounts?.prices ?? [];
       const costs = amounts?.costs ?? [];
-      row.hints.cost = [
+      row.hints.cost = isZeroCostGift(row) ? [] : [
         !cost && { text: '請核對來源成本小計與數量', tone: 'warning' },
         costs.length > 1 && { text: `上架清單有不同商品成本（${describeAmounts(costs)}）`, tone: 'warning' },
         costs.length === 1 && cost && Number(costs[0]) !== Number(cost) && {
@@ -132,5 +136,5 @@
   const save = catalog => useCatalog('readwrite', store => store.put(catalog, 'active'));
   const clear = () => useCatalog('readwrite', store => store.delete('active'));
 
-  globalThis.PlatformOrders.yahooPrices = { normalizeMoney, readCatalog, applyCatalog, load, save, clear };
+  globalThis.PlatformOrders.yahooPrices = { normalizeMoney, isZeroCostGift, readCatalog, applyCatalog, load, save, clear };
 })();

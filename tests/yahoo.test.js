@@ -161,7 +161,30 @@ test('Yahoo order product IDs select the catalog price when the supplier SKU als
   assert.deepEqual(Array.from(rows[0].hints.cost.filter(Boolean)), []);
   assert.match(rows[1].hints.cost.find(Boolean).text, /850/);
   assert.match(rows[4].hints.cost.find(Boolean).text, /800、810/);
-  assert.match(rows[5].hints.cost.find(Boolean).text, /55/);
+  assert.equal(rows[5].hints.cost.length, 0);
+});
+
+test('Yahoo zero-cost gift markers allow product-name edits and suppress AC cost reminders', () => {
+  const item = (product, subtotal, quantity = '2') => productRow.map((value, index) => {
+    if (index === 5) return product;
+    if (index === 6) return quantity;
+    if (index === 7) return subtotal;
+    return value;
+  });
+  const rows = convertReport(toCsv([
+    headers,
+    item('測試商品【贈】', '0'),
+    item('【好禮贈】測試商品', '0'),
+    item('【贈】測試商品', '100'),
+    item('贈品測試商品', '0'),
+    item('【好禮贈】測試商品', '0', '0'),
+  ]), template);
+  const catalog = { entries: new Map([[productRow[2], { prices: ['499'], costs: ['55'] }]]) };
+  yahooPrices.applyCatalog(rows, catalog);
+  assert.deepEqual(Array.from(rows, row => row.values.cost), ['0', '0', '50', '0', '']);
+  assert.deepEqual(Array.from(rows, row => row.hints.cost.some(Boolean)), [false, false, true, true, true]);
+  const productColumn = template.columns.find(column => column.key === 'product');
+  assert.deepEqual(Array.from(rows, row => productColumn.editableWhen(row)), [true, true, false, false, false]);
 });
 
 test('Yahoo reports and paste exports keep all 34 columns and copy the edited unit price to AA', () => {

@@ -1,5 +1,5 @@
 (() => {
-  const { normalizeMoney } = globalThis.PlatformOrders.yahooPrices;
+  const { isZeroCostGift, normalizeMoney } = globalThis.PlatformOrders.yahooPrices;
   const unitCostFormat = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 15 });
   const headerAliases = {
     活動序號: 'promotion_id',
@@ -33,7 +33,7 @@
     { key: 'sku', label: '出貨商品編號', lockable: true, compact: true, headerTone: 'primary' },
     { key: 'platformCode', label: '平台代碼' },
     { key: 'productId', label: '平台商品編號', lockable: true, headerTone: 'primary' },
-    { key: 'product', label: '商品名稱', lockable: true, compact: true, size: 'product', headerTone: 'primary' },
+    { key: 'product', label: '商品名稱', editableWhen: isZeroCostGift, lockable: true, compact: true, size: 'product', headerTone: 'primary' },
     { key: 'quantity', label: '數量', editable: true, compact: true, size: 'narrow', headerTone: 'primary', numeric: true },
     {
       key: 'price', label: '單價', lockable: true, compact: true, size: 'narrow', numeric: true,
