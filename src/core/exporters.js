@@ -13,7 +13,7 @@
 
   function outputRows(columns, rows) {
     return rows.map((row, index) => columns.map(column => {
-      const text = (row.values[column.key] || '').trim();
+      const text = (row.values[column.copyFrom ?? column.key] || '').trim();
       if (!column.normalize) return text;
       const normalized = column.normalize(text, row);
       if (normalized === null) throw new Error(`第 ${index + 1} 筆「${column.label}」${column.invalidMessage}`);

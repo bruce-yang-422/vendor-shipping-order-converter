@@ -160,7 +160,7 @@
         const cell = document.createElement('td');
         cell.className = column.size || '';
         cell.classList.toggle('numeric', Boolean(column.numeric));
-        const value = row.values[column.key] || '';
+        const value = row.values[column.copyFrom ?? column.key] || '';
         if (column.editable || (column.lockable && editingUnlocked)) {
           const multiline = column.size === 'product' || column.size === 'address';
           const input = document.createElement(multiline ? 'textarea' : 'input');
@@ -171,6 +171,11 @@
           input.setAttribute('aria-label', `第 ${index + 1} 筆 ${column.display || column.label}`);
           if (column.normalize) input.setAttribute('aria-invalid', String(column.normalize(value, row) === null));
           cell.append(input);
+        } else if (column.copyFrom) {
+          const display = document.createElement('span');
+          display.dataset.copyFrom = column.copyFrom;
+          display.textContent = value;
+          cell.append(display);
         } else {
           cell.textContent = value;
         }
@@ -219,10 +224,19 @@
       });
     }
 
+    function updateCopiedCells(input, key, value) {
+      for (const display of input.closest('tr').querySelectorAll('[data-copy-from]')) {
+        if (display.dataset.copyFrom === key) display.textContent = value;
+      }
+    }
+
     table.addEventListener('input', event => {
-      const { row, key } = event.target.dataset;
+      const input = event.target;
+      const { row, key } = input.dataset;
       if (row === undefined) return;
-      rows[row].values[key] = event.target.value.trim();
+      const value = input.value.trim();
+      rows[row].values[key] = value;
+      updateCopiedCells(input, key, value);
       if (key === 'date') updateSummary();
       onEdit(rows[row], key);
     });
@@ -237,6 +251,7 @@
       if (normalized === null) return;
       input.value = normalized;
       rows[row].values[key] = normalized;
+      updateCopiedCells(input, key, normalized);
     });
 
     return {

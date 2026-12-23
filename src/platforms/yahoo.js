@@ -58,7 +58,7 @@
     { key: 'payment', label: '付款方式' },
     { key: 'invoice', label: '發票編號' },
     {
-      key: 'amount', label: '訂單金額', lockable: true, compact: true, numeric: true,
+      key: 'amount', label: '訂單金額', copyFrom: 'price', compact: true, numeric: true,
       normalize: normalizeMoney, invalidMessage: '請填有效金額。',
     },
     { key: 'settlement', label: '對帳金額', lockable: true, compact: true, numeric: true },
@@ -126,7 +126,6 @@
     const validPackages = /^\d+$/.test(source.package_count) && Number.isSafeInteger(packageCount) && packageCount > 0;
     const packages = validPackages ? String(packageCount) : source.package_count ? '' : '1';
     const date = formatDate(source.transfer_date);
-    const amountHint = !giftAmount && { text: '請依平台訂單核對金額', tone: 'warning' };
 
     return {
       isZeroPriceGift: Boolean(giftAmount),
@@ -153,7 +152,6 @@
         packages,
         payment: 'Yahoo購物中心',
         invoice: '免開',
-        amount: giftAmount,
         settlement: subtotal ?? '',
         cost: unitCost,
         date,
@@ -165,7 +163,6 @@
           source.product_variant && `來源規格：${source.product_variant}`,
           source.promotion_id && `活動序號：${source.promotion_id}`,
         ],
-        price: [amountHint],
         note: [
           source.note && `購物車備註：${source.note}`,
           collectionAmount === null && { text: '代收總金額有誤，請核對來源', tone: 'warning' },
@@ -173,7 +170,6 @@
           source.delivery_slot && !deliverySlot && { text: '配送時段有誤，請核對來源', tone: 'warning' },
         ],
         packages: [!packages && { text: '件數有誤，請核對實際件數', tone: 'warning' }],
-        amount: [amountHint],
         settlement: [subtotal === null && { text: '成本小計有誤，請核對來源', tone: 'warning' }],
         date: [
           source.alternateLayout && { text: '欄位排列不同，請核對轉單日與平台商品編號', tone: 'warning' },
