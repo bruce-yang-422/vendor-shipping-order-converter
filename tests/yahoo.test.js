@@ -87,6 +87,14 @@ test('Yahoo third-party shipping reports can omit the four delivery columns', ()
   assert.equal(output[27], '1600');
 });
 
+test('Yahoo imports the original third-party HTML export with an XLS extension', () => {
+  const source = [headers.slice(0, 19), productRow.slice(0, 19)];
+  const htmlRows = source.map(row => `<tr>${row.map(cell => `<td><pre>${cell}</pre></td>`).join('')}</tr>`).join('');
+  const html = `<meta http-equiv='Content-Type' content='text/html; charset=utf-8'><table>${htmlRows}</table>`;
+  const imported = convertWorkbook(new TextEncoder().encode(html), template, 'XLS');
+  assert.deepEqual(imported, convertReport(toCsv(source), template));
+});
+
 test('Yahoo catalog matches text identifiers and keeps all distinct prices for conflicts', () => {
   const workbook = XLSX.utils.book_new();
   const sheet = XLSX.utils.aoa_to_sheet([

@@ -1,5 +1,6 @@
 (() => {
   const { convertRows, hasReportHeader, sourceKey } = globalThis.PlatformOrders.orderConverter;
+  const { decodeReport } = globalThis.PlatformOrders.csv;
   const headerScanRows = 30;
   const rowOptions = { header: 1, raw: false, defval: '', blankrows: true };
 
@@ -9,7 +10,14 @@
 
     let workbook;
     try {
-      workbook = XLSX.read(buffer, { type: 'array', raw: true, cellFormula: false, cellHTML: false, cellNF: true, dateNF: 'yyyy-mm-dd' });
+      const options = { raw: true, cellFormula: false, cellHTML: false, cellNF: true, dateNF: 'yyyy-mm-dd' };
+      if (format === 'XLS' && /^\s*<meta\b/i.test(new TextDecoder().decode(buffer.slice(0, 512)))) {
+        // Yahoo's HTML export begins with metadata instead of an HTML or table tag.
+        const html = `<html><body>${decodeReport(buffer)}</body></html>`;
+        workbook = XLSX.read(html, { ...options, type: 'string' });
+      } else {
+        workbook = XLSX.read(buffer, { ...options, type: 'array' });
+      }
     } catch {
       throw new Error(`無法讀取 ${format} 報表。請確認檔案格式與是否加密。`);
     }

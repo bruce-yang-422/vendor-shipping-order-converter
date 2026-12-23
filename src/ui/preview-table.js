@@ -13,6 +13,7 @@
     const tableHead = element('table-head');
     const table = element('preview-table');
     const tableWrap = element('table-wrap');
+    const tableScroll = element('table-scroll');
     const empty = element('empty');
     const emptyTitle = element('empty-title');
     const emptyDescription = element('empty-description');
@@ -28,7 +29,6 @@
     const wideButton = element('wide-view');
     const fillButton = element('fill-view');
     const fillLabel = element('fill-label');
-    const outsidePanel = document.querySelectorAll('[data-outside-editor]');
     const widePreference = 'platformOrdersPreviewWide';
 
     let template;
@@ -38,10 +38,27 @@
     let editingUnlocked = false;
     let scrollBeforeFill = 0;
 
+    function updateTableScroll() {
+      const { clientWidth, scrollWidth, scrollLeft } = tableWrap;
+      const overflow = scrollWidth - clientWidth;
+      tableScroll.hidden = !fullView || tableWrap.hidden || overflow <= 0;
+      if (tableScroll.hidden) return;
+      tableScroll.max = overflow;
+      tableScroll.value = scrollLeft;
+      tableScroll.style.setProperty('--scroll-thumb-width', `${100 * clientWidth / scrollWidth}%`);
+    }
+
+    tableScroll.addEventListener('input', () => { tableWrap.scrollLeft = tableScroll.valueAsNumber; });
+    tableWrap.addEventListener('scroll', () => { tableScroll.value = tableWrap.scrollLeft; });
+    const tableResize = new ResizeObserver(updateTableScroll);
+    tableResize.observe(tableWrap);
+    tableResize.observe(table);
+
     function setWide(wide) {
       panel.toggleAttribute('data-wide', wide);
       wideButton.setAttribute('aria-pressed', String(wide));
       wideButton.title = wide ? '恢復原本寬度' : '展開至視窗寬度';
+      updateTableScroll();
     }
 
     try { setWide(localStorage.getItem(widePreference) === 'true'); } catch { /* Local storage may be unavailable. */ }
@@ -55,12 +72,10 @@
       if (filled) scrollBeforeFill = window.scrollY;
       panel.toggleAttribute('data-fill', filled);
       document.documentElement.classList.toggle('preview-fill', filled);
-      for (const section of outsidePanel) section.inert = filled;
       fillLabel.textContent = filled ? '退出滿版' : '滿版編輯';
-      if (!filled) {
-        window.scrollTo(0, scrollBeforeFill);
-        fillButton.focus({ preventScroll: true });
-      }
+      updateTableScroll();
+      window.scrollTo(0, filled ? 0 : scrollBeforeFill);
+      if (!filled) fillButton.focus({ preventScroll: true });
     }
 
     fillButton.addEventListener('click', () => {
@@ -88,17 +103,20 @@
 
     editLock.addEventListener('click', () => {
       editingUnlocked = !editingUnlocked;
-      const { scrollLeft, scrollTop } = tableWrap;
+      const { scrollLeft } = tableWrap;
       renderTable();
-      tableWrap.scrollTo(scrollLeft, scrollTop);
+      tableWrap.scrollLeft = scrollLeft;
     });
 
     function renderTable() {
       const columns = template.columns.filter(column => fullView || column.compact);
       const headings = document.createElement('tr');
+      headings.setAttribute('role', 'row');
       for (const column of columns) {
         const heading = document.createElement('th');
         heading.scope = 'col';
+        heading.setAttribute('role', 'columnheader');
+        heading.dataset.column = column.key;
         heading.className = column.size || '';
         heading.classList.toggle('numeric', Boolean(column.numeric));
         if (column.headerTone) heading.dataset.tone = column.headerTone;
@@ -125,6 +143,7 @@
           return [order, sku, product].some(value => value?.toLowerCase().includes(query));
         })) continue;
         const body = document.createElement('tbody');
+        body.setAttribute('role', 'rowgroup');
         body.className = 'order-group';
         for (const [position, index] of group.entries()) {
           body.append(renderOrderRow(columns, index, position === 0 ? group.length : 0));
@@ -134,6 +153,7 @@
       }
       table.replaceChildren(tableHead, bodies);
       tableWrap.hidden = !visibleOrders;
+      updateTableScroll();
       empty.hidden = Boolean(visibleOrders);
       emptyTitle.textContent = query ? '找不到符合的訂單' : '尚未匯入報表';
       emptyDescription.textContent = query
@@ -148,16 +168,16 @@
       updateSummary();
     }
 
-    search.addEventListener('input', () => {
-      renderTable();
-      tableWrap.scrollTop = 0;
-    });
+    search.addEventListener('input', renderTable);
 
     function renderOrderRow(columns, index, groupSize) {
       const row = rows[index];
       const tr = document.createElement('tr');
+      tr.setAttribute('role', 'row');
       for (const column of columns) {
         const cell = document.createElement('td');
+        cell.setAttribute('role', 'cell');
+        cell.dataset.label = column.display || column.label || '空白';
         cell.className = column.size || '';
         cell.classList.toggle('numeric', Boolean(column.numeric));
         const value = row.values[column.copyFrom ?? column.key] || '';
@@ -218,6 +238,7 @@
     for (const [button, showAll] of [[compactButton, false], [fullButton, true]]) {
       button.addEventListener('click', () => {
         fullView = showAll;
+        tableWrap.toggleAttribute('data-full-columns', showAll);
         compactButton.setAttribute('aria-pressed', String(!fullView));
         fullButton.setAttribute('aria-pressed', String(fullView));
         renderTable();

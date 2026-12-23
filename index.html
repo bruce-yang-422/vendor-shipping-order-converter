@@ -119,7 +119,7 @@
         </div>
       </div>
       <div id="table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="大平台貼單明細" hidden>
-        <table id="preview-table"><thead id="table-head"></thead></table>
+        <table id="preview-table" role="table"><thead id="table-head" role="rowgroup"></thead></table>
       </div>
       <div id="empty" class="empty">
         <span class="empty-icon" aria-hidden="true"><svg class="icon"><use href="#icon-grid"/></svg></span>
@@ -127,6 +127,7 @@
         <p id="empty-description">選擇報表後，就能在這裡核對與編輯訂單。</p>
       </div>
       <div class="output">
+        <input type="range" id="table-scroll" class="table-scroll" min="0" max="0" value="0" aria-label="左右捲動表格" aria-controls="table-wrap" hidden>
         <p class="muted" id="paste-help">在目標貼單選取空白列的 A 欄貼上。</p>
         <div class="actions">
           <button type="button" id="download" disabled><svg class="icon"><use href="#icon-download"/></svg>下載 xlsx</button>
