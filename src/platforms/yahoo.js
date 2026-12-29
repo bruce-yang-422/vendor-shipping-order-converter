@@ -1,6 +1,5 @@
 (() => {
-  const { isZeroCostGift, normalizeMoney } = globalThis.PlatformOrders.yahooPrices;
-  const unitCostFormat = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 15 });
+  const { normalizeMoney } = globalThis.PlatformOrders.yahooPrices;
   const headerAliases = {
     活動序號: 'promotion_id',
     訂單編號: 'order_sn',
@@ -33,7 +32,10 @@
     { key: 'sku', label: '出貨商品編號', lockable: true, compact: true, headerTone: 'primary' },
     { key: 'platformCode', label: '平台代碼' },
     { key: 'productId', label: '平台商品編號', lockable: true, headerTone: 'primary' },
-    { key: 'product', label: '商品名稱', editableWhen: isZeroCostGift, lockable: true, compact: true, size: 'product', headerTone: 'primary' },
+    {
+      key: 'product', label: '商品名稱', lockable: true, compact: true, size: 'product', headerTone: 'primary',
+      editableWhen: row => row.hasZeroSourceCost && /【贈】|【好禮贈】/.test(row.values.product),
+    },
     { key: 'quantity', label: '數量', editable: true, compact: true, size: 'narrow', headerTone: 'primary', numeric: true },
     {
       key: 'price', label: '單價', lockable: true, compact: true, size: 'narrow', numeric: true,
@@ -62,7 +64,7 @@
       normalize: normalizeMoney, invalidMessage: '請填有效金額。',
     },
     { key: 'settlement', label: '對帳金額', lockable: true, compact: true, numeric: true },
-    { key: 'cost', label: '成本', compact: true, numeric: true },
+    { key: 'cost', label: '成本', numeric: true },
     { key: 'profit', label: '利潤', numeric: true },
     { key: 'extraFreight', label: '額外運費', numeric: true },
     { key: 'commissionRate', label: '抽%' },
@@ -116,9 +118,9 @@
     const source = readOrderFields(fields, location);
     const isGift = /^(?:【[^】]*贈[^】]*】|贈品)/.test(source.product_name_platform);
     const subtotal = normalizeMoney(source.cost_to_platform);
+    const isZeroSubtotal = Boolean(subtotal) && Number(subtotal) === 0;
     const quantity = Number(normalizeMoney(source.quantity));
-    const unitCost = subtotal && Number.isSafeInteger(quantity) && quantity > 0 ? unitCostFormat.format(Number(subtotal) / quantity) : '';
-    const giftAmount = isGift && subtotal && Number(subtotal) === 0 ? '0' : '';
+    const giftAmount = isGift && isZeroSubtotal ? '0' : '';
     const collectionAmount = normalizeMoney(source.collection_amount);
     const deliveryDate = formatDate(source.delivery_date);
     const deliverySlot = /^[123]$/.test(source.delivery_slot) ? source.delivery_slot : '';
@@ -130,6 +132,7 @@
     return {
       groupKey: source.merge_no,
       isZeroPriceGift: Boolean(giftAmount),
+      hasZeroSourceCost: isZeroSubtotal && Number.isSafeInteger(quantity) && quantity > 0,
       values: {
         order: source.order_sn,
         sku: source.seller_product_sn,
@@ -154,7 +157,6 @@
         payment: 'Yahoo購物中心',
         invoice: '免開',
         settlement: subtotal ?? '',
-        cost: unitCost,
         date,
       },
       hints: {

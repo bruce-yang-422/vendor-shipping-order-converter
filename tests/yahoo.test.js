@@ -47,7 +47,7 @@ test('Yahoo maps standard and alternate rows without changing their order', () =
     price: '', name: '測試使用者', postalCode: '012', address: '測試地址', dayPhone: '02-00000000#001',
     nightPhone: '03-0000000', mobile: '0900-000001', platformName: 'Yahoo購物中心', platformUrl: 'https://tw.buy.yahoo.com/',
     platformPhone: '(02)7723-8587', note: '配送前請先電聯，謝謝！', collectionAmount: '150', deliveryDate: '2026/12/24',
-    deliverySlot: '2', packages: '1', payment: 'Yahoo購物中心', invoice: '免開', settlement: '1600', cost: '800', date: '2026/12/21',
+    deliverySlot: '2', packages: '1', payment: 'Yahoo購物中心', invoice: '免開', settlement: '1600', date: '2026/12/21',
   });
   assert.ok(product.hints.note.includes('購物車備註：放管理室'));
   assert.equal(gift.values.order, 'RM0000000000002');
@@ -151,7 +151,7 @@ test('Yahoo catalog matches text identifiers and keeps all distinct prices for c
 
   rows[0].values.price = '1350';
   rows[0].priceEdited = true;
-  const replacement = { entries: new Map([[productRow[2], ['1200']], ['222', ['499']]]) };
+  const replacement = { entries: new Map([[productRow[2], ['1200']], ['222', { prices: ['499'], costs: ['400'] }]]) };
   yahooPrices.applyCatalog(rows, replacement);
   assert.deepEqual(Array.from(rows, row => row.values.price), ['1350', '499', '', '0']);
   yahooPrices.applyCatalog(rows);
@@ -169,30 +169,28 @@ test('Yahoo order product IDs select the catalog price when the supplier SKU als
     ['100005', '00400000', 'price-conflict', 700, 800],
     ['100006', '00400000', 'price-conflict', 750, 810],
     ['100007', '00123457', giftRow[2], 0, 55],
+    ['100008', '00800000', productRow[2], '', 800],
   ]), '上架清單');
   const catalog = yahooPrices.readCatalog(XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }), '上架清單.xlsx');
   assert.equal(catalog.productConflicts, 1);
-  assert.equal(catalog.productCostConflicts, 1);
+  assert.equal(catalog.skipped, 1);
   assert.deepEqual(structuredClone(catalog.productEntries.get(JSON.stringify(['00543210', productRow[2]]))), {
-    prices: ['499'], costs: ['850'],
+    prices: ['499'],
   });
   const item = (id, sku) => productRow.map((value, column) => column === 16 ? id : column === 2 ? sku : value);
   const rows = convertReport(toCsv([
     headers, productRow, item('00543210', productRow[2]), item('00123456', 'only-one-price'),
-    item('', 'only-one-price'), item('00400000', 'price-conflict'), giftRow,
+    item('', 'only-one-price'), item('00400000', 'price-conflict'), giftRow, item('00800000', productRow[2]),
   ]), template);
   yahooPrices.applyCatalog(rows, catalog);
-  assert.deepEqual(Array.from(rows, row => row.values.price), ['450', '499', '', '600', '', '0']);
+  assert.deepEqual(Array.from(rows, row => row.values.price), ['450', '499', '', '600', '', '0', '']);
   assert.match(rows[2].hints.price[0].text, /找不到商品序號與料號皆相符/);
   assert.match(rows[4].hints.price[0].text, /700、750/);
-  assert.deepEqual(Array.from(rows, row => row.values.cost), ['800', '800', '800', '800', '800', '0']);
-  assert.deepEqual(Array.from(rows[0].hints.cost.filter(Boolean)), []);
-  assert.match(rows[1].hints.cost.find(Boolean).text, /850/);
-  assert.match(rows[4].hints.cost.find(Boolean).text, /800、810/);
-  assert.equal(rows[5].hints.cost.length, 0);
+  assert.match(rows[6].hints.price[0].text, /缺少配件售價/);
+  assert.ok(rows.every(row => !Object.hasOwn(row.hints, 'cost')));
 });
 
-test('Yahoo zero-cost gift markers allow product-name edits and suppress AC cost reminders', () => {
+test('Yahoo zero-cost gift markers allow product-name edits', () => {
   const item = (product, subtotal, quantity = '2') => productRow.map((value, index) => {
     if (index === 5) return product;
     if (index === 6) return quantity;
@@ -207,15 +205,11 @@ test('Yahoo zero-cost gift markers allow product-name edits and suppress AC cost
     item('贈品測試商品', '0'),
     item('【好禮贈】測試商品', '0', '0'),
   ]), template);
-  const catalog = { entries: new Map([[productRow[2], { prices: ['499'], costs: ['55'] }]]) };
-  yahooPrices.applyCatalog(rows, catalog);
-  assert.deepEqual(Array.from(rows, row => row.values.cost), ['0', '0', '50', '0', '']);
-  assert.deepEqual(Array.from(rows, row => row.hints.cost.some(Boolean)), [false, false, true, true, true]);
   const productColumn = template.columns.find(column => column.key === 'product');
   assert.deepEqual(Array.from(rows, row => productColumn.editableWhen(row)), [true, true, false, false, false]);
 });
 
-test('Yahoo reports and paste exports keep all 34 columns and copy the edited unit price to AA', () => {
+test('Yahoo exports keep AC blank and copy the edited unit price to AA', () => {
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([headers, productRow, giftRow]), '原訂單');
   const rows = convertWorkbook(XLSX.write(workbook, { bookType: 'biff8', type: 'array' }), template);
@@ -223,9 +217,14 @@ test('Yahoo reports and paste exports keep all 34 columns and copy the edited un
   assert.deepEqual(xlsxRows, rows);
   rows[0].values.price = '1,025.25';
   const tsv = exporters.toTsv(template.columns, rows).split('\n').map(line => line.split('\t'));
+  assert.equal(template.columns[28].label, '成本');
+  assert.ok(!template.columns[28].compact);
+  assert.ok(!template.columns[28].editable);
+  assert.ok(!template.columns[28].lockable);
   assert.ok(tsv.every(row => row.length === 34));
+  assert.ok(tsv.every(row => row[28] === ''));
   assert.deepEqual(tsv[0].slice(0, 8), ['', 'RM0000000000001', '0000123456789', '', '00123456', '測試商品', '2', '1025.25']);
-  assert.deepEqual(tsv[0].slice(24), ['Yahoo購物中心', '免開', '1025.25', '1600', '800', '', '', '', '', '2026/12/21']);
+  assert.deepEqual(tsv[0].slice(24), ['Yahoo購物中心', '免開', '1025.25', '1600', '', '', '', '', '', '2026/12/21']);
 
   const exported = XLSX.read(exporters.toXlsx(template, rows), { type: 'array' });
   assert.deepEqual(exported.SheetNames, ['雅虎']);
@@ -239,6 +238,8 @@ test('Yahoo reports and paste exports keep all 34 columns and copy the edited un
   assert.equal(sheet.H2.v, 1025.25);
   assert.equal(sheet.AA2.v, 1025.25);
   assert.equal(sheet.AB2.v, 1600);
-  assert.equal(sheet.AC2.v, 800);
+  assert.equal(sheet.AC2?.v ?? '', '');
+  assert.equal(sheet.AC3?.v ?? '', '');
+  assert.equal(sheet.AH2.v, '2026/12/21');
   assert.equal(sheet.AA3.v, 0);
 });

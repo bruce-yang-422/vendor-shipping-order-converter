@@ -103,33 +103,43 @@ test('Eastern recognizes alternate labels without accepting reports missing deli
   assert.equal(order.values.order, '000081');
   assert.equal(order.values.sku, '0000123');
   assert.equal(order.values.quantity, '1');
+  assert.equal(order.values.product, '測試禮貌帶 X 4包(男用 / 女用) 男用M(42片)');
   assert.ok(order.hints.product.includes('來源規格：男用M(42片)'));
   assert.equal(order.hints.quantity[2].value, '4 包');
+  product[headers.indexOf('顏色款式')] = '藍／共同';
+  const [commonStyle] = convertRows([headers, product], template);
+  assert.equal(commonStyle.values.product, '測試禮貌帶 X 4包(男用 / 女用)');
 
   const omitted = new Set(['訂單項次', '客戶名稱', '客戶電話', '配送地址']);
   const shippingSummary = headers.filter(header => !omitted.has(header));
   assert.throws(() => convertRows([shippingSummary], template), /缺少欄位：訂單項次、客戶名稱、客戶電話、配送地址。$/);
 });
 
-test('Eastern starts D and E blank and exports manual edits under the original headings', () => {
+test('Eastern removes a trailing -網 before adding the style to F and keeps D and E editable', () => {
   const [headers, product, gift] = structuredClone(csv.parseCsv(fixture));
+  const nameColumn = headers.indexOf('商品名稱');
+  product[nameColumn] += ' -網';
+  gift[nameColumn] = '測試贈品-網版-網';
   headers.push('顏色', '款式');
-  product.push('共同', '高齡犬羊肉／雞肉');
-  gift.push('粗', '共同');
+  product.push('藍', '高齡犬羊肉／雞肉');
+  gift.push('粗', ' 共同 ');
   const rows = context.PlatformOrders.orderConverter.convertRows([headers, product, gift], template);
-  const copied = () => exporters.toTsv(template.columns, rows).split('\n').map(row => row.split('\t').slice(3, 5));
-  assert.deepEqual(copied(), [['', ''], ['', '']]);
+  const productName = '測試品 "特規", 罐頭 x 3包 高齡犬羊肉／雞肉';
+  const copied = () => exporters.toTsv(template.columns, rows).split('\n').map(row => row.split('\t').slice(3, 6));
+  assert.deepEqual(copied(), [['', '', productName], ['', '', '測試贈品-網版']]);
   assert.deepEqual(Array.from(template.columns.slice(3, 5), column => column.display || column.label), ['顏色', '款式']);
 
   rows[0].values.color = 'C41-4';
   rows[0].values.style = '補運費';
-  assert.deepEqual(copied(), [['C41-4', '補運費'], ['', '']]);
+  assert.deepEqual(copied(), [['C41-4', '補運費', productName], ['', '', '測試贈品-網版']]);
 
   const output = XLSX.read(exporters.toXlsx(template, rows), { type: 'array' }).Sheets.東森;
   assert.deepEqual([output.D1.v, output.E1.v, output.D2.v, output.E2.v, output.D3.v, output.E3.v], [
     '顏色', '款式', 'C41-4', '補運費', '', '',
   ]);
-  assert.ok(rows[0].hints.product.includes('來源規格：高齡犬羊肉／雞肉'));
+  assert.equal(output.F2.v, productName);
+  assert.equal(output.F3.v, '測試贈品-網版');
+  assert.ok(rows[0].hints.product.includes('來源規格：藍／高齡犬羊肉／雞肉'));
   assert.ok(rows[1].hints.product.includes('來源規格：粗'));
 });
 

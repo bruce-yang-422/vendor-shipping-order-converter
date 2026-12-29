@@ -10,12 +10,12 @@
 
   const catalogTemplate = {
     reportLabel: 'Yahoo「上架清單」',
-    headerAliases: { 廠商料號: 'sku', 供應商料號: 'sku', 商品序號: 'productId', 配件售價: 'price', 商品成本: 'cost' },
+    headerAliases: { 廠商料號: 'sku', 供應商料號: 'sku', 商品序號: 'productId', 配件售價: 'price' },
     requiredHeaders: ['廠商料號', '配件售價'],
     requiredValues: [],
     textSourceFields: ['sku', 'productId'],
-    numberSourceFields: ['price', 'cost'],
-    mapOrder: ({ sku, productId, price, cost }) => ({ sku, productId, price: canonicalAmount(price), cost: canonicalAmount(cost) }),
+    numberSourceFields: ['price'],
+    mapOrder: ({ sku, productId, price }) => ({ sku, productId, price: canonicalAmount(price) }),
   };
 
   const productKey = (productId, sku) => JSON.stringify([productId, sku]);
@@ -29,43 +29,36 @@
     return decimal ? `${whole}.${decimal}` : whole;
   }
 
-  function addAmounts(index, key, price, cost) {
-    if (!index.has(key)) index.set(key, { prices: new Set(), costs: new Set() });
-    const amounts = index.get(key);
-    if (price) amounts.prices.add(price);
-    if (cost) amounts.costs.add(cost);
+  function addPrice(index, key, price) {
+    if (!index.has(key)) index.set(key, new Set());
+    if (price) index.get(key).add(price);
   }
 
-  function summarizeAmounts(index) {
+  function summarizePrices(index) {
     const entries = new Map();
     let conflicts = 0;
-    let costConflicts = 0;
     const byAmount = (left, right) => Number(left) - Number(right);
-    for (const [key, { prices, costs }] of index) {
+    for (const [key, prices] of index) {
       if (prices.size > 1) conflicts++;
-      if (costs.size > 1) costConflicts++;
-      entries.set(key, { prices: [...prices].sort(byAmount), costs: [...costs].sort(byAmount) });
+      entries.set(key, { prices: [...prices].sort(byAmount) });
     }
-    return { entries, conflicts, costConflicts };
+    return { entries, conflicts };
   }
 
   function readCatalog(buffer, filename) {
     const bySku = new Map();
     const byProduct = new Map();
-    let hasCosts = false;
+    const records = convertWorkbook(buffer, catalogTemplate, 'XLSX');
     let skipped = 0;
-    for (const { sku, productId, price, cost } of convertWorkbook(buffer, catalogTemplate, 'XLSX')) {
-      if (!sku || (!price && !cost)) {
-        skipped++;
-        continue;
-      }
-      if (cost) hasCosts = true;
-      addAmounts(bySku, sku, price, cost);
-      if (productId) addAmounts(byProduct, productKey(productId, sku), price, cost);
+    for (const { sku, productId, price } of records) {
+      if (!sku || !price) skipped++;
+      if (!sku) continue;
+      addPrice(bySku, sku, price);
+      if (productId) addPrice(byProduct, productKey(productId, sku), price);
     }
-    if (!bySku.size) throw new Error('上架清單沒有料號與有效的配件售價或商品成本。');
-    const { entries: productEntries, conflicts: productConflicts, costConflicts: productCostConflicts } = summarizeAmounts(byProduct);
-    return { filename, ...summarizeAmounts(bySku), productEntries, productConflicts, productCostConflicts, skipped, hasCosts };
+    if (skipped === records.length) throw new Error('上架清單沒有料號與有效的配件售價。');
+    const { entries: productEntries, conflicts: productConflicts } = summarizePrices(byProduct);
+    return { filename, ...summarizePrices(bySku), productEntries, productConflicts, skipped };
   }
 
   function describeAmounts(values) {
@@ -73,27 +66,14 @@
     return values.length > 5 ? `${amounts}等 ${values.length} 種` : amounts;
   }
 
-  function isZeroCostGift({ values: { product, cost } }) {
-    return cost === '0' && /【贈】|【好禮贈】/.test(product);
-  }
-
   function applyCatalog(rows, catalog) {
     for (const row of rows) {
-      const { sku, productId, cost } = row.values;
+      if (row.isZeroPriceGift) continue;
+      const { sku, productId } = row.values;
       const useProduct = Boolean(productId && catalog?.productEntries?.size);
       const amounts = useProduct ? catalog.productEntries.get(productKey(productId, sku)) : catalog?.entries.get(sku);
       // Older IndexedDB entries contain only the list of prices.
       const prices = Array.isArray(amounts) ? amounts : amounts?.prices ?? [];
-      const costs = amounts?.costs ?? [];
-      row.hints.cost = isZeroCostGift(row) ? [] : [
-        !cost && { text: '請核對來源成本小計與數量', tone: 'warning' },
-        costs.length > 1 && { text: `上架清單有不同商品成本（${describeAmounts(costs)}）`, tone: 'warning' },
-        costs.length === 1 && cost && Number(costs[0]) !== Number(cost) && {
-          text: `上架清單商品成本 ${costs[0]}，與訂單單位成本不同`, tone: 'warning',
-        },
-      ];
-
-      if (row.isZeroPriceGift) continue;
       if (prices.length === 1) {
         if (!row.priceEdited) row.values.price = prices[0];
         row.hints.price = [`上架清單配件售價 ${prices[0]}`];
@@ -136,5 +116,5 @@
   const save = catalog => useCatalog('readwrite', store => store.put(catalog, 'active'));
   const clear = () => useCatalog('readwrite', store => store.delete('active'));
 
-  globalThis.PlatformOrders.yahooPrices = { normalizeMoney, isZeroCostGift, readCatalog, applyCatalog, load, save, clear };
+  globalThis.PlatformOrders.yahooPrices = { normalizeMoney, readCatalog, applyCatalog, load, save, clear };
 })();

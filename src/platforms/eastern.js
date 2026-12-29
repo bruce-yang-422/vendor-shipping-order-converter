@@ -99,20 +99,23 @@
     const amount = Number(source.quantity) === 1 ? normalizeAmount(source.unit_price, { isGift }) ?? '' : '';
     const orderDate = formatOrderDate(source.expected_stockin_date || source.shipping_request_date);
     const dateSource = source.expected_stockin_date ? '預計入庫日' : '出貨指示日';
-    const bundleMatches = [...source.product_name_platform.matchAll(
+    const productName = source.product_name_platform.replace(/-網$/, '').trimEnd();
+    const bundleMatches = [...productName.matchAll(
       /[x×*]\s*(?<count>\d+)\s*(?<unit>包|入|瓶|罐|盒|袋|組)(?:\s*[/／]\s*(?<container>盒|箱|袋|包|瓶|罐|組)(?:\s*[（(]\s*(?<groupCount>\d+)\s*\k<container>\s*組\s*[）)])?)?/gi,
     )];
     const possibleBundle = bundleMatches.some(({ groups }) => Number(groups.count) > 1 || Number(groups.groupCount) > 1);
     const separateVariants = [source.color, source.style].filter(Boolean);
     const variantValues = separateVariants.length ? separateVariants : (source.color_style || '').split(/[/／]/);
     const variants = variantValues.map(value => value.trim()).filter(value => value && value !== '共同');
+    const style = source.style || source.color_style?.match(/[/／](.*)/s)?.[1].trim();
+    const product = style && style !== '共同' ? [productName, style].filter(Boolean).join(' ') : productName;
 
     return {
       isGift,
       values: {
         order: source.order_sn,
         sku: source.seller_product_sn,
-        product: source.product_name_platform,
+        product,
         quantity: source.quantity,
         price: source.unit_price,
         name: source.customer_name,

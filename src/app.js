@@ -77,18 +77,15 @@
   function showSavedCatalog() {
     catalogClear.hidden = !catalog;
     if (!catalog) return;
-    const { filename, entries, conflicts, costConflicts, productEntries, productConflicts, productCostConflicts, skipped, hasCosts } = catalog;
+    const { filename, entries, conflicts, productEntries, productConflicts, skipped } = catalog;
     const notes = [];
     if (productEntries?.size) {
       notes.push(`${productEntries.size} 組商品序號與料號`);
       if (productConflicts) notes.push(`${productConflicts} 組有不同售價`);
-      if (productCostConflicts) notes.push(`${productCostConflicts} 組有不同商品成本`);
     } else {
       if (conflicts) notes.push(`${conflicts} 個料號有不同售價`);
-      if (costConflicts) notes.push(`${costConflicts} 個料號有不同商品成本`);
     }
-    if (skipped) notes.push(`${skipped} 筆缺少料號或有效金額`);
-    if (hasCosts === undefined) notes.push('重新上傳清單可核對商品成本');
+    if (skipped) notes.push(`${skipped} 筆缺少料號或有效配件售價`);
     const summary = [`已載入 ${filename}，共 ${entries.size} 個料號`, ...notes].join('。');
     setCatalogStatus(summary, 'success');
   }
