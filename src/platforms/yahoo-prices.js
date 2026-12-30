@@ -69,9 +69,9 @@
   function applyCatalog(rows, catalog) {
     for (const row of rows) {
       if (row.isZeroPriceGift) continue;
-      const { sku, productId } = row.values;
-      const useProduct = Boolean(productId && catalog?.productEntries?.size);
-      const amounts = useProduct ? catalog.productEntries.get(productKey(productId, sku)) : catalog?.entries.get(sku);
+      const { sourceProductId, values: { sku } } = row;
+      const useProduct = Boolean(sourceProductId && catalog?.productEntries?.size);
+      const amounts = useProduct ? catalog.productEntries.get(productKey(sourceProductId, sku)) : catalog?.entries.get(sku);
       // Older IndexedDB entries contain only the list of prices.
       const prices = Array.isArray(amounts) ? amounts : amounts?.prices ?? [];
       if (prices.length === 1) {

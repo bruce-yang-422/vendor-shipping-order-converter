@@ -11,9 +11,10 @@
     let workbook;
     try {
       const options = { raw: true, cellFormula: false, cellHTML: false, cellNF: true, dateNF: 'yyyy-mm-dd' };
-      if (format === 'XLS' && /^\s*<meta\b/i.test(new TextDecoder().decode(buffer.slice(0, 512)))) {
-        // Yahoo's HTML export begins with metadata instead of an HTML or table tag.
-        const html = `<html><body>${decodeReport(buffer)}</body></html>`;
+      if (format === 'XLS' && /^[^<]*<meta\b/i.test(new TextDecoder().decode(buffer.slice(0, 512)))) {
+        // Yahoo's HTML export can have text before the metadata tag.
+        const report = decodeReport(buffer);
+        const html = `<html><body>${report.slice(report.search(/<meta\b/i))}</body></html>`;
         workbook = XLSX.read(html, { ...options, type: 'string' });
       } else {
         workbook = XLSX.read(buffer, { ...options, type: 'array' });

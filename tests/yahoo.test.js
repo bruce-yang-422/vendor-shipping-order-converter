@@ -42,8 +42,9 @@ test('Yahoo maps standard and alternate rows without changing their order', () =
   assert.equal(rows.length, 2);
   assert.equal(product.values.order, 'RM0000000000001');
   assert.equal(product.groupKey, '001');
+  assert.equal(product.sourceProductId, '00123456');
   assert.deepEqual(structuredClone(product.values), {
-    order: 'RM0000000000001', sku: '0000123456789', productId: '00123456', product: '測試商品', quantity: '2',
+    carrier: '', order: 'RM0000000000001', sku: '0000123456789', product: '測試商品', quantity: '2',
     price: '', name: '測試使用者', postalCode: '012', address: '測試地址', dayPhone: '02-00000000#001',
     nightPhone: '03-0000000', mobile: '0900-000001', platformName: 'Yahoo購物中心', platformUrl: 'https://tw.buy.yahoo.com/',
     platformPhone: '(02)7723-8587', note: '配送前請先電聯，謝謝！', collectionAmount: '150', deliveryDate: '2026/12/24',
@@ -52,7 +53,7 @@ test('Yahoo maps standard and alternate rows without changing their order', () =
   assert.ok(product.hints.note.includes('購物車備註：放管理室'));
   assert.equal(gift.values.order, 'RM0000000000002');
   assert.equal(gift.groupKey, '');
-  assert.equal(gift.values.productId, '00123457');
+  assert.equal(gift.sourceProductId, '00123457');
   assert.equal(gift.values.date, '2026/12/21');
   assert.equal(gift.values.collectionAmount, '');
   assert.equal(gift.values.deliveryDate, '');
@@ -105,22 +106,72 @@ test('Yahoo preview groups consecutive order numbers for the same recipient and 
     Array.from(rows, row => row.values.order));
 });
 
+test('Yahoo preview keeps orders from different carriers in separate groups', () => {
+  const row = (carrier, order) => ({ values: { carrier, order, name: '測試收件人', address: '測試地址' } });
+  const rows = [
+    row('第三方物流', 'RM2612300000001'),
+    row('7-11(物流交寄)', 'RM2612300000001'),
+    row('', 'RM2612300000002'),
+    row('第三方物流', 'RM2612300000002'),
+  ];
+  const groups = template.groupPreviewKeys(rows, ['group:001', 'group:001', 'order:2', 'order:2']);
+  assert.equal(groups[0], groups[3]);
+  assert.equal(new Set(groups).size, 3);
+});
+
 test('Yahoo third-party shipping reports can omit the four delivery columns', () => {
   const rows = convertReport(toCsv([headers.slice(0, 19), productRow.slice(0, 19)]), template);
   const [details] = rows;
   assert.equal(details.values.date, '2026/12/21');
   const output = exporters.toTsv(template.columns, rows).split('\t');
   assert.equal(output.length, 34);
+  assert.equal(output[0], '第三方物流');
   assert.deepEqual(output.slice(19, 23), ['', '', '', '1']);
   assert.equal(output[27], '1600');
 });
 
-test('Yahoo imports the original third-party HTML export with an XLS extension', () => {
+test('Yahoo imports the third-party HTML XLS with text before its metadata', () => {
   const source = [headers.slice(0, 19), productRow.slice(0, 19)];
+  const htmlRows = source.map(row => `<tr>${row.map(cell => `<td><pre>${cell}</pre></td>`).join('')}</tr>`).join('');
+  const html = `匯出報表<meta http-equiv='Content-Type' content='text/html; charset=utf-8'><table>${htmlRows}</table>`;
+  const imported = convertWorkbook(new TextEncoder().encode(html), template, 'XLS');
+  assert.deepEqual(imported, convertReport(toCsv(source), template));
+  assert.equal(imported[0].values.carrier, '第三方物流');
+});
+
+test('Yahoo imports the convenience-store XLS and exports the source carrier in column A', () => {
+  const pickupHeaders = [
+    '超商類型', '訂單編號', '供應商料號', '應出貨日', '轉單日', '商品名稱', '數量', '金額小計',
+    '收件人姓名', '活動序號', '取貨門市', '收件人電話', '收件人行動電話', '訂購人行動電話',
+    '訂單狀態', '商品屬性', '商品類型', '最晚出貨日', '商品編號', '購物車備註', '訂購人姓名', '合併序號',
+  ];
+  const pickupRow = [
+    '7-11(物流交寄)', 'RM2612300000001', '0000123456789', '2026/12/31 12:00', '2026/12/30 09:00',
+    '測試商品', '2', '550', '測試收件人', '', '測試門市', '02-00000000', '0900-000001', '',
+    '未出貨', '規格甲', '', '2026/12/31 23:59', '00123456', '', '', '',
+  ];
+  const source = [pickupHeaders, pickupRow];
   const htmlRows = source.map(row => `<tr>${row.map(cell => `<td><pre>${cell}</pre></td>`).join('')}</tr>`).join('');
   const html = `<meta http-equiv='Content-Type' content='text/html; charset=utf-8'><table>${htmlRows}</table>`;
   const imported = convertWorkbook(new TextEncoder().encode(html), template, 'XLS');
   assert.deepEqual(imported, convertReport(toCsv(source), template));
+  const [pickup] = imported;
+  assert.equal(pickup.sourceProductId, '00123456');
+  assert.equal(pickup.values.carrier, '7-11(物流交寄)');
+  assert.equal(pickup.values.address, '測試門市');
+  assert.equal(pickup.values.dayPhone, '02-00000000');
+  assert.equal(pickup.values.mobile, '0900-000001');
+  assert.equal(pickup.values.date, '2026/12/30');
+  assert.equal(pickup.values.settlement, '');
+  assert.ok(pickup.hints.settlement.includes('來源金額小計：550'));
+  const tsv = exporters.toTsv(template.columns, imported).split('\t');
+  assert.equal(tsv.length, 34);
+  assert.equal(tsv[0], '7-11(物流交寄)');
+  const sheet = XLSX.read(exporters.toXlsx(template, imported), { type: 'array' }).Sheets.雅虎;
+  assert.equal(sheet.A2.v, '7-11(物流交寄)');
+  const nextPickup = { ...pickup, values: { ...pickup.values, order: 'RM2612300000002' } };
+  const [firstGroup, secondGroup] = template.groupPreviewKeys([pickup, nextPickup], ['first', 'second']);
+  assert.notEqual(firstGroup, secondGroup);
 });
 
 test('Yahoo catalog matches text identifiers and keeps all distinct prices for conflicts', () => {
@@ -209,7 +260,7 @@ test('Yahoo zero-cost gift markers allow product-name edits', () => {
   assert.deepEqual(Array.from(rows, row => productColumn.editableWhen(row)), [true, true, false, false, false]);
 });
 
-test('Yahoo exports keep AC blank and copy the edited unit price to AA', () => {
+test('Yahoo exports keep E and AC blank and copy the edited unit price to AA', () => {
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([headers, productRow, giftRow]), '原訂單');
   const rows = convertWorkbook(XLSX.write(workbook, { bookType: 'biff8', type: 'array' }), template);
@@ -217,13 +268,15 @@ test('Yahoo exports keep AC blank and copy the edited unit price to AA', () => {
   assert.deepEqual(xlsxRows, rows);
   rows[0].values.price = '1,025.25';
   const tsv = exporters.toTsv(template.columns, rows).split('\n').map(line => line.split('\t'));
+  assert.equal(template.columns[4].label, '平台商品編號');
+  assert.ok(!template.columns[4].editable && !template.columns[4].lockable);
   assert.equal(template.columns[28].label, '成本');
   assert.ok(!template.columns[28].compact);
   assert.ok(!template.columns[28].editable);
   assert.ok(!template.columns[28].lockable);
   assert.ok(tsv.every(row => row.length === 34));
-  assert.ok(tsv.every(row => row[28] === ''));
-  assert.deepEqual(tsv[0].slice(0, 8), ['', 'RM0000000000001', '0000123456789', '', '00123456', '測試商品', '2', '1025.25']);
+  assert.ok(tsv.every(row => row[4] === '' && row[28] === ''));
+  assert.deepEqual(tsv[0].slice(0, 8), ['', 'RM0000000000001', '0000123456789', '', '', '測試商品', '2', '1025.25']);
   assert.deepEqual(tsv[0].slice(24), ['Yahoo購物中心', '免開', '1025.25', '1600', '', '', '', '', '', '2026/12/21']);
 
   const exported = XLSX.read(exporters.toXlsx(template, rows), { type: 'array' });
@@ -231,9 +284,10 @@ test('Yahoo exports keep AC blank and copy the edited unit price to AA', () => {
   const sheet = exported.Sheets.雅虎;
   assert.equal(sheet['!ref'], 'A1:AH3');
   assert.deepEqual(XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' })[0], expectedHeaders);
-  for (const cell of ['B2', 'C2', 'E2', 'J2', 'L2', 'M2', 'N2']) assert.equal(sheet[cell].t, 's');
+  for (const cell of ['B2', 'C2', 'J2', 'L2', 'M2', 'N2']) assert.equal(sheet[cell].t, 's');
   assert.equal(sheet.C2.v, '0000123456789');
-  assert.equal(sheet.E3.v, '00123457');
+  assert.equal(sheet.E2?.v ?? '', '');
+  assert.equal(sheet.E3?.v ?? '', '');
   assert.equal(sheet.J2.v, '012');
   assert.equal(sheet.H2.v, 1025.25);
   assert.equal(sheet.AA2.v, 1025.25);

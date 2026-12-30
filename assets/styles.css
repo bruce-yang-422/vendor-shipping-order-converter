@@ -253,6 +253,8 @@ th[data-tone] .column-letter { color: var(--tone-ink); }
 .table-wrap[data-full-columns] :is(th, td) { min-width: 108px; }
 .table-wrap th[data-column="carrier"],
 .table-wrap[data-full-columns] td[data-column="carrier"] { width: calc(2em + 20px); min-width: calc(2em + 20px); }
+.table-wrap th[data-column="carrier"].yahoo-carrier,
+.table-wrap[data-full-columns] td[data-column="carrier"].yahoo-carrier { width: 8em; min-width: 8em; }
 .table-wrap th[data-column="date"] { width: var(--date-column-width); min-width: var(--date-column-width); }
 .table-wrap:not([data-full-columns]) table { width: 100%; table-layout: fixed; }
 .table-wrap:not([data-full-columns]) :is(th, td) { white-space: normal; overflow-wrap: anywhere; }

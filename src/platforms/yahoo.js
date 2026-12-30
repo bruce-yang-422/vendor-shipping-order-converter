@@ -1,6 +1,7 @@
 (() => {
   const { normalizeMoney } = globalThis.PlatformOrders.yahooPrices;
   const headerAliases = {
+    超商類型: 'store_type',
     活動序號: 'promotion_id',
     訂單編號: 'order_sn',
     供應商料號: 'seller_product_sn',
@@ -9,9 +10,12 @@
     商品名稱: 'product_name_platform',
     數量: 'quantity',
     成本小計: 'cost_to_platform',
+    金額小計: 'amount_subtotal',
     收件人姓名: 'customer_name',
     收件人郵遞區號: 'postal_code',
     收件人地址: 'shipping_address',
+    取貨門市: 'pickup_store',
+    收件人電話: 'day_phone',
     '收件人電話(日)': 'day_phone',
     '收件人電話(夜)': 'night_phone',
     收件人行動電話: 'customer_phone',
@@ -25,13 +29,14 @@
     '1:早,2:午,3:晚': 'delivery_slot',
     件數: 'package_count',
   };
+  const deliveryFields = ['collection_amount', 'delivery_date', 'delivery_slot', 'package_count'];
 
   const columns = [
-    { key: 'carrier', label: '', display: '物流', compact: true, headerTone: 'success' },
+    { key: 'carrier', label: '', display: '物流', compact: true, size: 'yahoo-carrier', headerTone: 'success' },
     { key: 'order', label: '訂單編號', compact: true, headerTone: 'primary' },
     { key: 'sku', label: '出貨商品編號', lockable: true, compact: true, headerTone: 'primary' },
     { key: 'platformCode', label: '平台代碼' },
-    { key: 'productId', label: '平台商品編號', lockable: true, headerTone: 'primary' },
+    { key: 'productId', label: '平台商品編號', headerTone: 'primary' },
     {
       key: 'product', label: '商品名稱', lockable: true, compact: true, size: 'product', headerTone: 'primary',
       editableWhen: row => row.hasZeroSourceCost && /【贈】|【好禮贈】/.test(row.values.product),
@@ -116,6 +121,9 @@
 
   function mapOrder(fields, location) {
     const source = readOrderFields(fields, location);
+    const isStorePickup = Object.hasOwn(fields, 'store_type');
+    const isThirdParty = !isStorePickup && !deliveryFields.some(field => Object.hasOwn(fields, field));
+    const carrier = isThirdParty ? '第三方物流' : source.store_type ?? '';
     const isGift = /^(?:【[^】]*贈[^】]*】|贈品)/.test(source.product_name_platform);
     const subtotal = normalizeMoney(source.cost_to_platform);
     const isZeroSubtotal = Boolean(subtotal) && Number(subtotal) === 0;
@@ -131,18 +139,20 @@
 
     return {
       groupKey: source.merge_no,
+      sourceProductId: source.product_id,
+      isStorePickup,
       isZeroPriceGift: Boolean(giftAmount),
       hasZeroSourceCost: isZeroSubtotal && Number.isSafeInteger(quantity) && quantity > 0,
       values: {
+        carrier,
         order: source.order_sn,
         sku: source.seller_product_sn,
-        productId: source.product_id,
         product: source.product_name_platform,
         quantity: source.quantity,
         price: giftAmount,
         name: source.customer_name,
         postalCode: source.postal_code,
-        address: source.shipping_address,
+        address: isStorePickup ? source.pickup_store : source.shipping_address,
         dayPhone: source.day_phone,
         nightPhone: source.night_phone,
         mobile: source.customer_phone,
@@ -173,9 +183,12 @@
           source.delivery_slot && !deliverySlot && { text: '配送時段有誤，請核對來源', tone: 'warning' },
         ],
         packages: [!packages && { text: '件數有誤，請核對實際件數', tone: 'warning' }],
-        settlement: [subtotal === null && { text: '成本小計有誤，請核對來源', tone: 'warning' }],
+        settlement: [
+          subtotal === null && { text: '成本小計有誤，請核對來源', tone: 'warning' },
+          isStorePickup && source.amount_subtotal && `來源金額小計：${source.amount_subtotal}`,
+        ],
         date: [
-          source.alternateLayout && { text: '欄位排列不同，請核對轉單日與平台商品編號', tone: 'warning' },
+          source.alternateLayout && { text: '欄位排列不同，請核對來源轉單日與商品編號', tone: 'warning' },
           date && `轉單日 ${date}`,
           source.shipping_deadline && `最晚出貨日 ${source.shipping_deadline}`,
           source.shipping_due_date && `應出貨日 ${source.shipping_due_date}`,
@@ -185,6 +198,7 @@
   }
 
   function groupPreviewKeys(rows, keys) {
+    const carrierKeys = rows.map(({ values }, index) => JSON.stringify([values.carrier, keys[index]]));
     const series = new Map();
     const linked = new Map();
     function root(key) {
@@ -196,16 +210,17 @@
       return key;
     }
 
-    for (const [index, { values }] of rows.entries()) {
-      const { order, name, address } = values;
+    for (const [index, { values, isStorePickup }] of rows.entries()) {
+      if (isStorePickup) continue;
+      const { carrier, order, name, address } = values;
       const serial = /^(RM\d{6})(\d{7})$/.exec(order);
       const recipient = [name?.trim(), address?.trim()];
       if (!serial || !recipient.every(Boolean)) continue;
-      const seriesKey = JSON.stringify([serial[1], ...recipient]);
+      const seriesKey = JSON.stringify([carrier, serial[1], ...recipient]);
       if (!series.has(seriesKey)) series.set(seriesKey, new Map());
       const orders = series.get(seriesKey);
       const number = Number(serial[2]);
-      const key = keys[index];
+      const key = carrierKeys[index];
       for (const adjacent of [number - 1, number, number + 1]) {
         if (!orders.has(adjacent)) continue;
         const current = root(key);
@@ -214,19 +229,21 @@
       }
       orders.set(number, key);
     }
-    return keys.map(root);
+    return carrierKeys.map(root);
   }
 
   const template = {
     id: 'yahoo',
     name: 'Yahoo購物中心',
-    reportLabel: 'Yahoo購物中心「雅虎原訂單」或「三方出貨」報表',
+    reportLabel: 'Yahoo購物中心「雅虎原訂單」、「三方出貨」或「超商取貨」報表',
     reportExtensions: ['xls', 'xlsx', 'csv'],
+    multipleReports: true,
     targetName: '大平台貼單 - 雅虎',
     targetSheet: '雅虎',
     headerAliases,
-    requiredHeaders: [
-      '訂單編號', '供應商料號', '商品名稱', '數量', '成本小計', '收件人姓名', '收件人地址', '轉單日',
+    requiredHeaders: headers => [
+      '訂單編號', '供應商料號', '商品名稱', '數量', '收件人姓名', '轉單日',
+      ...(headers.includes('store_type') ? ['金額小計', '取貨門市'] : ['成本小計', '收件人地址']),
     ],
     requiredValues: ['訂單編號'],
     textSourceFields: ['order_sn', 'seller_product_sn', 'product_id', 'postal_code', 'day_phone', 'night_phone', 'customer_phone'],

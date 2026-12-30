@@ -7,7 +7,9 @@
   }
 
   function missingHeaders(headers, template) {
-    return template.requiredHeaders.filter(header => !headers.includes(sourceKey(header, template)));
+    const { requiredHeaders } = template;
+    const required = typeof requiredHeaders === 'function' ? requiredHeaders(headers) : requiredHeaders;
+    return required.filter(header => !headers.includes(sourceKey(header, template)));
   }
 
   function hasReportHeader(record, template) {

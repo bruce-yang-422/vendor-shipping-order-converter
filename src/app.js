@@ -20,7 +20,7 @@
   const defaultReportExtensions = ['xls', 'csv'];
 
   let rows = [];
-  let sourceName = '';
+  let downloadName = '';
   let currentImport = 0;
   let catalog;
   let catalogLoad;
@@ -130,35 +130,51 @@
     }
   }
 
-  async function importReport(file) {
-    const run = ++currentImport;
+  async function importReports(files) {
+    if (!files.length) return;
     const template = activeTemplate();
+    if (!template.multipleReports && files.length > 1) {
+      importStatus.dataset.tone = 'error';
+      importStatus.textContent = `一次請放入一個報表檔案。支援 ${reportFormats(template)}。`;
+      return;
+    }
+
+    const run = ++currentImport;
+    const multiple = files.length > 1;
     importStatus.textContent = '讀取報表中…';
     importStatus.dataset.tone = 'primary';
+    let readingFile;
     try {
-      const extension = /\.([^.]+)$/.exec(file.name)?.[1].toLowerCase();
       const extensions = template.reportExtensions || defaultReportExtensions;
-      if (!extensions.includes(extension)) throw new Error(`請選擇 ${reportFormats(template)} 報表。`);
-      const buffer = await file.arrayBuffer();
-      if (run !== currentImport) return;
-      const converted = extension === 'csv'
-        ? convertReport(decodeReport(buffer), template)
-        : convertWorkbook(buffer, template, extension.toUpperCase());
+      const reports = [];
+      for (const file of files) {
+        readingFile = file.name;
+        const extension = /\.([^.]+)$/.exec(file.name)?.[1].toLowerCase();
+        if (!extensions.includes(extension)) throw new Error(`請選擇 ${reportFormats(template)} 報表。`);
+        const buffer = await file.arrayBuffer();
+        if (run !== currentImport) return;
+        reports.push(extension === 'csv'
+          ? convertReport(decodeReport(buffer), template)
+          : convertWorkbook(buffer, template, extension.toUpperCase()));
+      }
+      readingFile = undefined;
+      const converted = reports.flat();
       if (template.id === 'yahoo') {
         await catalogLoad;
         if (run !== currentImport) return;
         yahooPrices.applyCatalog(converted, catalog);
       }
       rows = converted;
-      sourceName = file.name;
+      const firstName = files[0].name.replace(/\.[^.]+$/, '');
+      downloadName = multiple ? `${firstName}_等${files.length}份` : firstName;
       resetOutput();
       renderOrders(template);
       importStatus.dataset.tone = 'success';
-      importStatus.textContent = `已匯入 ${sourceName}`;
+      importStatus.textContent = multiple ? `已匯入 ${files.length} 份報表，共 ${rows.length} 筆明細。` : `已匯入 ${files[0].name}`;
     } catch (error) {
       if (run !== currentImport) return;
       importStatus.dataset.tone = 'error';
-      importStatus.textContent = error.message;
+      importStatus.textContent = multiple && readingFile ? `「${readingFile}」匯入失敗。${error.message}` : error.message;
     }
   }
 
@@ -205,7 +221,7 @@
     const url = URL.createObjectURL(new Blob([contents], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${template.targetName}_${sourceName.replace(/\.[^.]+$/, '')}.xlsx`;
+    link.download = `${template.targetName}_${downloadName}.xlsx`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     outputStatus.dataset.tone = 'success';
@@ -217,7 +233,9 @@
     catalogPanel.hidden = template.id !== 'yahoo';
     if (!catalogPanel.hidden) catalogLoad ??= restoreCatalog();
     element('import-description').textContent = template.reportLabel;
-    element('import-formats').textContent = `支援 ${reportFormats(template)}，可拖放檔案`;
+    report.multiple = Boolean(template.multipleReports);
+    const filePrompt = report.multiple ? '可一次選取或拖放多個檔案' : '可拖放檔案';
+    element('import-formats').textContent = `支援 ${reportFormats(template)}，${filePrompt}`;
     report.accept = (template.reportExtensions || defaultReportExtensions).map(extension => `.${extension}`).join(',');
     element('copy-label').textContent = `複製 A～${columnLetter(template.columns.length - 1)}`;
     renderOrders(template);
@@ -230,7 +248,7 @@
   platform.addEventListener('change', () => {
     currentImport++;
     rows = [];
-    sourceName = '';
+    downloadName = '';
     importStatus.textContent = '';
     delete importStatus.dataset.tone;
     resetOutput();
@@ -238,8 +256,9 @@
   });
 
   report.addEventListener('change', () => {
-    if (report.files[0]) importReport(report.files[0]);
+    const files = [...report.files];
     report.value = '';
+    importReports(files);
   });
 
   catalogFile.addEventListener('change', () => {
@@ -259,12 +278,7 @@
   dropZone.addEventListener('drop', event => {
     event.preventDefault();
     dropZone.classList.remove('dragover');
-    if (event.dataTransfer.files.length === 1) {
-      importReport(event.dataTransfer.files[0]);
-    } else {
-      importStatus.dataset.tone = 'error';
-      importStatus.textContent = `一次請放入一個報表檔案。支援 ${reportFormats(activeTemplate())}。`;
-    }
+    importReports([...event.dataTransfer.files]);
   });
 
   copyButton.addEventListener('click', copyOrders);
