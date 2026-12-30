@@ -1,5 +1,5 @@
 (() => {
-  const { normalizeMoney } = globalThis.PlatformOrders.yahooPrices;
+  const { formatDate, normalizeMoney } = globalThis.PlatformOrders.fieldValues;
   const headerAliases = {
     超商類型: 'store_type',
     活動序號: 'promotion_id',
@@ -76,17 +76,6 @@
     { key: 'blank', label: '' },
     { key: 'date', label: '訂單日期', editable: true, compact: true, placeholder: 'YYYY/MM/DD', headerTone: 'warning' },
   ];
-
-  function formatDate(value = '') {
-    const parts = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(value)
-      || /^(\d{4})(\d{2})(\d{2})$/.exec(value);
-    if (!parts) return '';
-    const [, year, month, day] = parts;
-    const isoDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-    const date = new Date(`${isoDate}T00:00:00Z`);
-    return !Number.isNaN(date.valueOf()) && date.toISOString().startsWith(`${isoDate}T`)
-      ? isoDate.replaceAll('-', '/') : '';
-  }
 
   function readOrderFields(fields, location) {
     const {

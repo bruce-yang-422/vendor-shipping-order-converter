@@ -1,6 +1,6 @@
 (() => {
   // Read every cell as text, including CSV fields with embedded commas, quotes or newlines.
-  function parseCsv(text) {
+  function parseCsv(text, delimiter = ',') {
     const records = [];
     let record = [];
     let field = '';
@@ -26,7 +26,7 @@
           quoted = false;
           closedQuote = true;
         }
-      } else if (char === ',' || char === '\n') {
+      } else if (char === delimiter || char === '\n') {
         endField();
         if (char === '\n') {
           records.push(record);
@@ -50,13 +50,25 @@
   }
 
   function decodeReport(buffer) {
+    const [first, second] = ArrayBuffer.isView(buffer)
+      ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+      : new Uint8Array(buffer);
+    const utf16 = first === 0xff && second === 0xfe ? 'utf-16le'
+      : first === 0xfe && second === 0xff ? 'utf-16be' : '';
+    if (utf16) {
+      try {
+        return new TextDecoder(utf16, { fatal: true }).decode(buffer);
+      } catch {
+        throw new Error('UTF-16 報表編碼有誤，請重新下載原始報表。');
+      }
+    }
     try {
       return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
     } catch {
       try {
         return new TextDecoder('big5', { fatal: true }).decode(buffer);
       } catch {
-        throw new Error('無法辨識檔案編碼，請使用 UTF-8 或 Big5 CSV。');
+        throw new Error('無法辨識檔案編碼，請使用 UTF-8、含 BOM 的 UTF-16 或 Big5 CSV。');
       }
     }
   }

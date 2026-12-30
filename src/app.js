@@ -1,5 +1,5 @@
 (() => {
-  const { csv, convertReport, convertWorkbook, exporters, platforms, preview: previewUi, yahooPrices } = globalThis.PlatformOrders;
+  const { csv, convertReport, convertWorkbook, exporters, platforms, preview: previewUi, yahooPrices, pchomePrices } = globalThis.PlatformOrders;
   const { decodeReport } = csv;
   const { toTsv, toXlsx } = exporters;
   const { columnLetter, createPreview } = previewUi;
@@ -13,20 +13,31 @@
   const copyFallback = element('copy-fallback');
   const copyButton = element('copy');
   const downloadButton = element('download');
-  const catalogPanel = element('yahoo-catalog');
+  const catalogPanel = element('catalog-panel');
   const catalogFile = element('catalog-file');
   const catalogClear = element('catalog-clear');
   const catalogStatus = element('catalog-status');
   const defaultReportExtensions = ['xls', 'csv'];
+  const catalogs = new Map([
+    ['yahoo', {
+      provider: yahooPrices, title: 'Yahoo 上架清單', formats: ['xlsx'],
+      help: '匯入 XLSX，帶入 H 欄單價。清單儲存在此瀏覽器。',
+      skippedLabel: '缺少料號或有效配件售價',
+    }],
+    ['pchome', {
+      provider: pchomePrices, title: 'PChome 上架清單', formats: ['xls', 'xlsx', 'csv'],
+      help: '匯入 XLS、XLSX 或 CSV，依原應出貨數量試算 H 欄和 AA 欄。清單儲存在此瀏覽器。',
+      skippedLabel: '缺少有效的商品編號、料號、成本或售價',
+    }],
+  ]);
 
   let rows = [];
   let downloadName = '';
   let currentImport = 0;
-  let catalog;
-  let catalogLoad;
 
   const preview = createPreview((row, key) => {
-    if (key === 'price' && activeTemplate().id === 'yahoo') row.priceEdited = true;
+    if (key === 'price') row.priceEdited = true;
+    if (key === 'amount') row.amountEdited = true;
     resetOutput();
   });
 
@@ -69,66 +80,82 @@
     copyFallback.hidden = true;
   }
 
-  function setCatalogStatus(message, tone) {
-    catalogStatus.textContent = message;
-    catalogStatus.dataset.tone = tone;
+  function renderCatalog(state) {
+    if (state !== catalogs.get(platform.value)) return;
+    catalogFile.disabled = catalogClear.disabled = Boolean(state.busy);
+    catalogClear.hidden = !state.catalog;
+    catalogStatus.textContent = state.message || '';
+    catalogStatus.dataset.tone = state.tone || '';
   }
 
-  function showSavedCatalog() {
-    catalogClear.hidden = !catalog;
-    if (!catalog) return;
-    const { filename, entries, conflicts, productEntries, productConflicts, skipped } = catalog;
+  function setCatalogStatus(state, message, tone) {
+    state.message = message;
+    state.tone = tone;
+    renderCatalog(state);
+  }
+
+  function showSavedCatalog(state) {
+    const { filename, entries, skuCount, conflicts, productEntries, productConflicts, skipped } = state.catalog;
     const notes = [];
     if (productEntries?.size) {
       notes.push(`${productEntries.size} 組商品序號與料號`);
       if (productConflicts) notes.push(`${productConflicts} 組有不同售價`);
     } else {
-      if (conflicts) notes.push(`${conflicts} 個料號有不同售價`);
+      if (conflicts) notes.push(`${conflicts} 組比對條件有不同售價`);
     }
-    if (skipped) notes.push(`${skipped} 筆缺少料號或有效配件售價`);
-    const summary = [`已載入 ${filename}，共 ${entries.size} 個料號`, ...notes].join('。');
-    setCatalogStatus(summary, 'success');
+    if (skipped) notes.push(`${skipped} 筆${state.skippedLabel}`);
+    const summary = [`已載入 ${filename}，共 ${skuCount ?? entries.size} 個料號`, ...notes].join('。');
+    setCatalogStatus(state, summary, 'success');
   }
 
-  async function restoreCatalog() {
-    catalogFile.disabled = true;
+  async function restoreCatalog(state) {
+    state.busy = true;
+    renderCatalog(state);
     try {
-      catalog = await yahooPrices.load();
-      showSavedCatalog();
+      state.catalog = await state.provider.load();
+      if (state.catalog) showSavedCatalog(state);
     } catch {
-      setCatalogStatus('無法讀取此瀏覽器的上架清單暫存。', 'error');
+      setCatalogStatus(state, '無法讀取此瀏覽器的上架清單暫存。', 'error');
     } finally {
-      catalogFile.disabled = false;
+      state.busy = false;
+      renderCatalog(state);
     }
   }
 
   async function changeCatalog(file) {
-    catalogFile.disabled = catalogClear.disabled = true;
-    setCatalogStatus(file ? '讀取上架清單中…' : '清除上架清單中…', 'primary');
+    const template = activeTemplate();
+    const state = catalogs.get(template.id);
+    if (!state || state.busy) return;
+    state.busy = true;
+    setCatalogStatus(state, file ? '讀取上架清單中…' : '清除上架清單中…', 'primary');
     try {
       if (file) {
-        if (!/\.xlsx$/i.test(file.name)) throw new Error('請選擇 XLSX 上架清單。');
-        const next = yahooPrices.readCatalog(await file.arrayBuffer(), file.name);
-        await yahooPrices.save(next).catch(() => { throw new Error('無法將上架清單儲存至此瀏覽器。'); });
-        catalog = next;
+        if (!state.formats.includes(fileExtension(file.name))) {
+          throw new Error(`請選擇 ${state.formats.join('、').toUpperCase()} 上架清單。`);
+        }
+        const next = state.provider.readCatalog(await file.arrayBuffer(), file.name);
+        await state.provider.save(next).catch(() => { throw new Error('無法將上架清單儲存至此瀏覽器。'); });
+        state.catalog = next;
+        showSavedCatalog(state);
       } else {
-        await yahooPrices.clear().catch(() => { throw new Error('無法清除此瀏覽器的上架清單。'); });
-        catalog = undefined;
-        setCatalogStatus('已清除上架清單。', 'success');
+        await state.provider.clear().catch(() => { throw new Error('無法清除此瀏覽器的上架清單。'); });
+        state.catalog = undefined;
+        setCatalogStatus(state, '已清除上架清單。', 'success');
       }
-      showSavedCatalog();
-      const template = activeTemplate();
-      if (template.id === 'yahoo' && rows.length) {
-        yahooPrices.applyCatalog(rows, catalog);
+      if (template === activeTemplate() && rows.length) {
+        state.provider.applyCatalog(rows, state.catalog);
         resetOutput();
         renderOrders(template);
       }
     } catch (error) {
-      setCatalogStatus(error.message, 'error');
+      setCatalogStatus(state, error.message, 'error');
     } finally {
-      catalogFile.disabled = catalogClear.disabled = false;
+      state.busy = false;
+      renderCatalog(state);
     }
   }
+
+  const fileExtension = name => /\.([^.]+)$/.exec(name)?.[1].toLowerCase();
 
   async function importReports(files) {
     if (!files.length) return;
@@ -149,7 +176,7 @@
       const reports = [];
       for (const file of files) {
         readingFile = file.name;
-        const extension = /\.([^.]+)$/.exec(file.name)?.[1].toLowerCase();
+        const extension = fileExtension(file.name);
         if (!extensions.includes(extension)) throw new Error(`請選擇 ${reportFormats(template)} 報表。`);
         const buffer = await file.arrayBuffer();
         if (run !== currentImport) return;
@@ -159,10 +186,12 @@
       }
       readingFile = undefined;
       const converted = reports.flat();
-      if (template.id === 'yahoo') {
-        await catalogLoad;
+      template.prepareBatch?.(converted);
+      const state = catalogs.get(template.id);
+      if (state) {
+        await state.load;
         if (run !== currentImport) return;
-        yahooPrices.applyCatalog(converted, catalog);
+        state.provider.applyCatalog(converted, state.catalog);
       }
       rows = converted;
       const firstName = files[0].name.replace(/\.[^.]+$/, '');
@@ -230,8 +259,15 @@
 
   function updatePlatform() {
     const template = activeTemplate();
-    catalogPanel.hidden = template.id !== 'yahoo';
-    if (!catalogPanel.hidden) catalogLoad ??= restoreCatalog();
+    const state = catalogs.get(template.id);
+    catalogPanel.hidden = !state;
+    if (state) {
+      element('catalog-title').textContent = state.title;
+      element('catalog-help').textContent = state.help;
+      catalogFile.accept = state.formats.map(extension => '.' + extension).join(',');
+      state.load ??= restoreCatalog(state);
+      renderCatalog(state);
+    }
     element('import-description').textContent = template.reportLabel;
     report.multiple = Boolean(template.multipleReports);
     const filePrompt = report.multiple ? '可一次選取或拖放多個檔案' : '可拖放檔案';

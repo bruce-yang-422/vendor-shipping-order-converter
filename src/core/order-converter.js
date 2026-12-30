@@ -51,6 +51,15 @@
     return data;
   }
 
+  function convertReport(text, template) {
+    const records = parseCsv(text, template.csvDelimiter);
+    if (template.csvHeaderScanRows) {
+      const start = records.slice(0, template.csvHeaderScanRows).findIndex(record => hasReportHeader(record, template));
+      if (start > 0) return convertRows(records.slice(start), template, { rowOffset: start });
+    }
+    return convertRows(records, template);
+  }
+
   globalThis.PlatformOrders.orderConverter = { convertRows, hasReportHeader, sourceKey };
-  globalThis.PlatformOrders.convertReport = (text, template) => convertRows(parseCsv(text), template);
+  globalThis.PlatformOrders.convertReport = convertReport;
 })();

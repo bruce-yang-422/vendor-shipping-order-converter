@@ -1,12 +1,7 @@
 (() => {
-  const { convertWorkbook } = globalThis.PlatformOrders;
+  const { catalogStorage, convertWorkbook } = globalThis.PlatformOrders;
 
-  function normalizeMoney(value) {
-    if (!value) return '';
-    if (!/^\+?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) return null;
-    const normalized = value.replaceAll(',', '').replace(/^\+/, '');
-    return Number(normalized) <= Number.MAX_SAFE_INTEGER ? normalized : null;
-  }
+  const { normalizeMoney } = globalThis.PlatformOrders.fieldValues;
 
   const catalogTemplate = {
     reportLabel: 'Yahoo「上架清單」',
@@ -93,28 +88,7 @@
     }
   }
 
-  async function useCatalog(mode, operation) {
-    const database = await new Promise((resolve, reject) => {
-      const request = globalThis.indexedDB.open('platformOrdersYahoo', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('catalog');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise((resolve, reject) => {
-        const transaction = database.transaction('catalog', mode);
-        const request = operation(transaction.objectStore('catalog'));
-        transaction.oncomplete = () => resolve(request.result);
-        transaction.onabort = () => reject(transaction.error);
-      });
-    } finally {
-      database.close();
-    }
-  }
-
-  const load = () => useCatalog('readonly', store => store.get('active'));
-  const save = catalog => useCatalog('readwrite', store => store.put(catalog, 'active'));
-  const clear = () => useCatalog('readwrite', store => store.delete('active'));
-
-  globalThis.PlatformOrders.yahooPrices = { normalizeMoney, readCatalog, applyCatalog, load, save, clear };
+  globalThis.PlatformOrders.yahooPrices = {
+    normalizeMoney, readCatalog, applyCatalog, ...catalogStorage('platformOrdersYahoo'),
+  };
 })();

@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="assets/styles.css">
   <script defer src="assets/vendor/sheetjs-0.20.3/xlsx.full.min.js"></script>
   <script defer src="src/core/csv.js"></script>
+  <script defer src="src/core/field-values.js"></script>
+  <script defer src="src/core/catalog-storage.js"></script>
   <script defer src="src/core/order-converter.js"></script>
   <script defer src="src/core/workbook.js"></script>
   <script defer src="src/core/exporters.js"></script>
@@ -15,6 +17,8 @@
   <script defer src="src/platforms/eastern.js"></script>
   <script defer src="src/platforms/yahoo-prices.js"></script>
   <script defer src="src/platforms/yahoo.js"></script>
+  <script defer src="src/platforms/pchome-prices.js"></script>
+  <script defer src="src/platforms/pchome.js"></script>
   <script defer src="src/ui/preview-table.js"></script>
   <script defer src="src/app.js"></script>
 </head>
@@ -64,10 +68,10 @@
           <input id="report" class="visually-hidden" type="file" accept=".xls,.csv" aria-describedby="import-description import-formats import-status">
         </div>
         <p id="import-status" class="status" role="status"></p>
-        <div class="drop-zone catalog-panel" id="yahoo-catalog" hidden>
+        <div class="drop-zone catalog-panel" id="catalog-panel" hidden>
           <div>
-            <p>Yahoo 上架清單</p>
-            <span class="muted" id="catalog-help">匯入 XLSX，帶入 H 欄單價。清單儲存在此瀏覽器。</span>
+            <p id="catalog-title"></p>
+            <span class="muted" id="catalog-help"></span>
           </div>
           <div class="actions">
             <label for="catalog-file" class="button upload">選擇上架清單</label>
